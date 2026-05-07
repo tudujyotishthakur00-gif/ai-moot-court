@@ -39,12 +39,16 @@ export function getInitialScore(): ScoreState {
   };
 }
 
-export function updateMockScore(score: ScoreState): ScoreState {
+export function updateMockScore(score: ScoreState, argument?: string): ScoreState {
+  // Contextual scoring based on argument length and complexity
+  const argLength = argument?.length ?? 100;
+  const baseMultiplier = Math.min(argLength / 50, 1.2);
+
   const delta = {
-    clarity: Math.floor(Math.random() * 3),
-    structure: Math.floor(Math.random() * 3),
-    precedent: Math.floor(Math.random() * 2),
-    presence: Math.floor(Math.random() * 3),
+    clarity: Math.floor(Math.random() * 3 * baseMultiplier),
+    structure: Math.floor(Math.random() * 3 * (0.8 + Math.random() * 0.4)),
+    precedent: Math.floor(Math.random() * 2 * baseMultiplier),
+    presence: Math.floor(Math.random() * 3 * (0.9 + Math.random() * 0.2)),
   };
 
   const next: ScoreState = {

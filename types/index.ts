@@ -41,6 +41,8 @@ export interface TranscriptEntry {
   speaker: 'Student' | 'Judge';
   message: string;
   timestamp: string;
+  judgeName?: string;
+  judgeId?: string;
 }
 
 export interface ScoreState {

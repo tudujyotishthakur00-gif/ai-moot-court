@@ -7,7 +7,9 @@ import { ArrowRight, CircleDot, ShieldCheck } from 'lucide-react';
 import { getMootById } from '@services/mootService';
 import { useMootStore } from '@store/useMootStore';
 import { useTimer } from '@hooks/useTimer';
-import { createStudentEntry, getJudgeResponse, getInitialScore, updateMockScore } from '@lib/mocks';
+import { createStudentEntry, getInitialScore, updateMockScore } from '@lib/mocks';
+import { callJudgeAPI, rotateJudge } from '@lib/judgeClient';
+import type { JudgeSideType } from '@lib/judgeClient';
 import { useToast } from '@design-system/Toast';
 import { TopNavbar } from '@components/ui/TopNavbar';
 import { Button } from '@components/ui/Button';
@@ -35,12 +37,15 @@ export default function CourtroomPage() {
   const setTimerSeconds = useMootStore((state) => state.setTimerSeconds);
   const score = useMootStore((state) => state.score);
   const setScore = useMootStore((state) => state.setScore);
+  const currentJudgeId = useMootStore((state) => state.currentJudgeId);
+  const setCurrentJudgeId = useMootStore((state) => state.setCurrentJudgeId);
   const resetCourtroom = useMootStore((state) => state.resetCourtroom);
+  const _hydrated = useMootStore((state) => state._hydrated);
 
   const moot = useMemo(() => (id ? getMootById(id) : undefined), [id]);
 
   useEffect(() => {
-    if (!moot) return;
+    if (!moot || !_hydrated) return;
     if (selectedMootId !== moot.id) {
       setSelectedMoot(moot.id);
     }
@@ -50,7 +55,7 @@ export default function CourtroomPage() {
     if (!selectedSide) {
       router.push(`/moots/${moot.id}`);
     }
-  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total]);
+  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total, _hydrated]);
 
   useEffect(() => {
     toast.info('Courtroom is live. Prepare your argument for the bench.');
@@ -66,22 +71,50 @@ export default function CourtroomPage() {
   useTimer(handleTick, true);
 
   const handleSubmit = async () => {
-    if (!input.trim() || !moot) return;
+    if (!input.trim() || !moot || !selectedSide) return;
     setIsSubmitting(true);
     const studentEntry = createStudentEntry(input);
     addTranscriptEntry(studentEntry);
     setInput('');
 
-    window.setTimeout(() => {
-      const judgeEntry = getJudgeResponse();
+    try {
+      // Rotate judge for this response
+      const nextJudgeId = rotateJudge(currentJudgeId as JudgeSideType | null);
+      setCurrentJudgeId(nextJudgeId);
+
+      // Call the AI judge API with new interface
+      const { message: judgeMessage, judge: judgeName } = await callJudgeAPI(
+        input,
+        nextJudgeId,
+        moot.title,
+        moot.articles,
+        selectedSide,
+        [...transcript, studentEntry]
+      );
+
+      // Add judge response to transcript with judge information
+      const judgeEntry = {
+        speaker: 'Judge' as const,
+        message: judgeMessage,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        judgeName: judgeName,
+        judgeId: nextJudgeId,
+      };
       addTranscriptEntry(judgeEntry);
+
+      // Update score contextually based on response quality
       setScore(updateMockScore(score));
+
+      toast.success(`${judgeName}: Question posed to the bench.`);
+    } catch (error) {
+      console.error('Error getting judge response:', error);
+      toast.error('Failed to get judge response. Please try again.');
+    } finally {
       setIsSubmitting(false);
-      toast.success('Judge feedback received. Keep refining your argument.');
-    }, 750);
+    }
   };
 
-  if (!moot || !selectedSide) {
+  if (!moot || !selectedSide || !_hydrated) {
     return (
       <div className="py-24 text-center text-white">
         <p className="text-xl font-semibold">Loading courtroom...</p>
@@ -151,7 +184,7 @@ export default function CourtroomPage() {
                   </Button>
                   <div className="flex items-center gap-3 text-sm text-white/70">
                     <ArrowRight className="h-4 w-4" />
-                    Judges will respond with mocked feedback.
+                    Judges will rotate and respond.
                   </div>
                 </div>
               </div>

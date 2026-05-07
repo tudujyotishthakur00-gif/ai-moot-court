@@ -18,7 +18,9 @@ export function TranscriptPanel({ items }: TranscriptPanelProps) {
         {items.map((entry, index) => (
           <div key={`${entry.timestamp}-${index}`} className="rounded-3xl border border-white/10 bg-black/30 p-4 backdrop-blur-xl">
             <div className="flex items-center justify-between gap-3 text-sm text-white/70">
-              <span className="font-semibold text-white">{entry.speaker}</span>
+              <span className="font-semibold text-white">
+                {entry.speaker === 'Judge' && entry.judgeName ? entry.judgeName : entry.speaker}
+              </span>
               <span>{entry.timestamp}</span>
             </div>
             <p className="mt-2 text-sm leading-6 text-white/80">{entry.message}</p>
