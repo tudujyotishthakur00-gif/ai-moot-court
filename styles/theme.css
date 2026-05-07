@@ -1,0 +1,9 @@
+:root {
+  --court-bg: #0c0b10;
+  --court-surface: #14131a;
+  --court-panel: rgba(255, 255, 255, 0.06);
+  --court-gold: #d8b96d;
+  --court-muted: #8a86a0;
+  --court-border: rgba(255, 255, 255, 0.1);
+  --shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.25);
+}

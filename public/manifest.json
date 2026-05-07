@@ -1,0 +1,16 @@
+{
+  "name": "AI Moot Court Simulator",
+  "short_name": "Moot Court",
+  "description": "A premium courtroom simulator for Indian constitutional law students",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0b10",
+  "theme_color": "#d8b96d",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
