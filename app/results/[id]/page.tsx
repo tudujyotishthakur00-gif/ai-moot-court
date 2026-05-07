@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { getMootById } from '@services/mootService';
 import { useMootStore } from '@store/useMootStore';
 import { getMockEvaluation } from '@lib/mocks';
@@ -10,18 +10,16 @@ import { Button } from '@components/ui/Button';
 import { Card } from '@components/ui/Card';
 import { ScoreCard } from '@components/ui/ScoreCard';
 
-interface ResultsPageProps {
-  params: { id: string };
-}
-
-export default function ResultsPage({ params }: ResultsPageProps) {
+export default function ResultsPage() {
+  const params = useParams();
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id ?? '';
   const router = useRouter();
   const score = useMootStore((state) => state.score);
   const selectedSide = useMootStore((state) => state.selectedSide);
   const transcript = useMootStore((state) => state.transcript);
   const resetCourtroom = useMootStore((state) => state.resetCourtroom);
 
-  const moot = useMemo(() => getMootById(params.id), [params.id]);
+  const moot = useMemo(() => (id ? getMootById(id) : undefined), [id]);
   const evaluation = getMockEvaluation();
 
   if (!moot) {
@@ -29,9 +27,9 @@ export default function ResultsPage({ params }: ResultsPageProps) {
       <div className="py-24 text-center text-white">
         <p className="text-xl font-semibold">Result unavailable.</p>
         <p className="mt-3 text-white/70">Please select a moot and try again.</p>
-        <Button className="mt-6" asChild>
-          <Link href="/moots">Return</Link>
-        </Button>
+        <Link href="/moots" className="mt-6 inline-flex items-center justify-center rounded-full border border-transparent bg-white/5 px-5 py-3 text-sm font-semibold text-white transition duration-300 hover:bg-white/10">
+          Return
+        </Link>
       </div>
     );
   }

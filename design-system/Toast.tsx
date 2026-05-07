@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle, XCircle, AlertCircle, Info, X } from 'lucide-react';
@@ -89,14 +90,18 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
 }
 
 export function useToast() {
-  const { addToast, removeToast } = useToastStore();
+  const addToast = useToastStore((state) => state.addToast);
+  const removeToast = useToastStore((state) => state.removeToast);
 
-  const toast = {
-    success: (title: string, message?: string) => addToast({ type: 'success', title, message }),
-    error: (title: string, message?: string) => addToast({ type: 'error', title, message }),
-    warning: (title: string, message?: string) => addToast({ type: 'warning', title, message }),
-    info: (title: string, message?: string) => addToast({ type: 'info', title, message }),
-  };
+  const toast = useMemo(
+    () => ({
+      success: (title: string, message?: string) => addToast({ type: 'success', title, message }),
+      error: (title: string, message?: string) => addToast({ type: 'error', title, message }),
+      warning: (title: string, message?: string) => addToast({ type: 'warning', title, message }),
+      info: (title: string, message?: string) => addToast({ type: 'info', title, message }),
+    }),
+    [addToast]
+  );
 
   return { toast, removeToast };
 }

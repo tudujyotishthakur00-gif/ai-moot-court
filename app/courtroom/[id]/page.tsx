@@ -1,9 +1,7 @@
 'use client';
 
-'use client';
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { ArrowRight, CircleDot, ShieldCheck } from 'lucide-react';
 import { getMootById } from '@services/mootService';
@@ -19,11 +17,9 @@ import { TranscriptPanel } from '@components/courtroom/TranscriptPanel';
 import { ScoreCard } from '@components/ui/ScoreCard';
 import { Timer } from '@components/ui/Timer';
 
-interface CourtroomPageProps {
-  params: { id: string };
-}
-
-export default function CourtroomPage({ params }: CourtroomPageProps) {
+export default function CourtroomPage() {
+  const params = useParams();
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id ?? '';
   const router = useRouter();
   const [input, setInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -41,7 +37,7 @@ export default function CourtroomPage({ params }: CourtroomPageProps) {
   const setScore = useMootStore((state) => state.setScore);
   const resetCourtroom = useMootStore((state) => state.resetCourtroom);
 
-  const moot = useMemo(() => getMootById(params.id), [params.id]);
+  const moot = useMemo(() => (id ? getMootById(id) : undefined), [id]);
 
   useEffect(() => {
     if (!moot) return;
@@ -79,7 +75,7 @@ export default function CourtroomPage({ params }: CourtroomPageProps) {
     window.setTimeout(() => {
       const judgeEntry = getJudgeResponse();
       addTranscriptEntry(judgeEntry);
-      setScore((prev) => updateMockScore(prev));
+      setScore(updateMockScore(score));
       setIsSubmitting(false);
       toast.success('Judge feedback received. Keep refining your argument.');
     }, 750);

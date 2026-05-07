@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { getMootById } from '@services/mootService';
 import { useMootStore } from '@store/useMootStore';
@@ -9,16 +9,9 @@ import { Button } from '@components/ui/Button';
 import { TopNavbar } from '@components/ui/TopNavbar';
 import type { MootProblem } from '@types';
 
-interface MootPageProps {
-  params: { id: string };
-}
-
-export default async function MootSelectionPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
+export default function MootSelectionPage() {
+  const params = useParams();
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id ?? '';
   const router = useRouter();
   const setSelectedMoot = useMootStore((state) => state.setSelectedMoot);
   const setSelectedSide = useMootStore((state) => state.setSelectedSide);
