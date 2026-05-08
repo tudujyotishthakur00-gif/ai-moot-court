@@ -1,5 +1,6 @@
 {
     "chat.tools.terminal.autoApprove": {
         "Test-Path": true
-    }
+    },
+    "github.copilot.chat.agentDebugLog.fileLogging.enabled": true
 }

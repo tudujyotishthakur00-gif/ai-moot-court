@@ -45,6 +45,17 @@ export interface TranscriptEntry {
   judgeId?: string;
 }
 
+// Extended transcript entry with streaming metadata
+export interface TranscriptEntryWithMetadata extends TranscriptEntry {
+  id?: string;
+  sessionId?: string;
+  metadata?: {
+    isMock: boolean;
+    charCount: number;
+    streamDuration?: number;
+  };
+}
+
 export interface ScoreState {
   total: number;
   clarity: number;
