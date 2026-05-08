@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
-import { openaiClient } from '@lib/openai/client';
-import { getSystemPromptForJudge, buildJudgeContext, JUDGE_PERSONAS } from '@lib/openai/prompts';
+import { geminiClient } from '@lib/gemini/client';
+import { getSystemPromptForJudge, buildJudgeContext, JUDGE_PERSONAS } from '@lib/gemini/prompts';
 import { TranscriptEntry } from '@types';
 
 // Mock streaming responses for development
@@ -70,9 +70,9 @@ export async function POST(request: NextRequest): Promise<Response> {
         try {
           let fullResponse = '';
 
-          // If OpenAI key is not set, use mock streaming
-          if (!process.env.OPENAI_API_KEY) {
-            console.log('⚠️ Using mock streaming response. To use real OpenAI responses, set OPENAI_API_KEY in .env.local');
+          // If Gemini key is not set, use mock streaming
+          if (!process.env.GEMINI_API_KEY) {
+            console.log('⚠️ Using mock streaming response. To use real Gemini responses, set GEMINI_API_KEY in .env.local');
 
             const mockResponse = getRandomMockResponse(judgeSide);
             const typingSpeed = getTypingSpeed(judgeSide);
@@ -112,35 +112,33 @@ export async function POST(request: NextRequest): Promise<Response> {
             })}\n\n`);
 
           } else {
-            // Try real OpenAI streaming, fall back to mock on failure
+            // Try real Gemini streaming, fall back to mock on failure
+            let startEventSent = false;
             try {
               const judgeContext = buildJudgeContext(mootTitle, selectedSide, transcript);
               const systemPrompt = getSystemPromptForJudge(judgeSide);
 
-              const messages = [
-                {
-                  role: 'system' as const,
-                  content: systemPrompt,
-                },
-                {
-                  role: 'user' as const,
-                  content: `${judgeContext}\n\nCounsel's latest argument: ${studentArgument}`,
-                },
-              ];
+              const model = geminiClient.getGenerativeModel({
+                model: 'gemini-2.5-flash',
+                systemInstruction: systemPrompt,
+              });
+
+              const prompt = `${judgeContext}\n\nCounsel's latest argument: ${studentArgument}`;
 
               // Send start event
               controller.enqueue(`data: ${JSON.stringify({ type: 'start', judge: judgeName })}\n\n`);
+              startEventSent = true;
 
-              const completion = await openaiClient.chat.completions.create({
-                model: 'gpt-4o-mini',
-                messages,
-                temperature: 0.7,
-                max_tokens: 150,
-                stream: true,
+              const result = await model.generateContentStream({
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: {
+                  temperature: 0.7,
+                  maxOutputTokens: 400,
+                }
               });
 
-              for await (const chunk of completion) {
-                const content = chunk.choices[0]?.delta?.content;
+              for await (const chunk of result.stream) {
+                const content = chunk.text();
                 if (content) {
                   fullResponse += content;
 
@@ -164,45 +162,58 @@ export async function POST(request: NextRequest): Promise<Response> {
                 judge: judgeName,
                 isMock: false
               })}\n\n`);
-            } catch (openaiError) {
-              console.log('⚠️ OpenAI streaming failed, falling back to mock response:', openaiError);
+            } catch (geminiError) {
+              console.log('⚠️ Gemini streaming failed:', geminiError);
 
-              const mockResponse = getRandomMockResponse(judgeSide);
-              const typingSpeed = getTypingSpeed(judgeSide);
-              const charDelay = 1000 / typingSpeed; // milliseconds per character
+              if (fullResponse.length > 0) {
+                // We already started streaming partial response. Terminate gracefully.
+                controller.enqueue(`data: ${JSON.stringify({
+                  type: 'complete',
+                  content: fullResponse,
+                  judge: judgeName,
+                  isMock: false
+                })}\n\n`);
+              } else {
+                console.log('⚠️ Falling back to mock response.');
+                const mockResponse = getRandomMockResponse(judgeSide);
+                const typingSpeed = getTypingSpeed(judgeSide);
+                const charDelay = 1000 / typingSpeed; // milliseconds per character
 
-              // Send start event (if not already sent)
-              controller.enqueue(`data: ${JSON.stringify({ type: 'start', judge: judgeName })}\n\n`);
-
-              // Stream characters with realistic timing
-              for (let i = 0; i < mockResponse.length; i++) {
-                const char = mockResponse[i];
-                fullResponse += char;
-
-                // Add realistic pauses for punctuation
-                let delay = charDelay;
-                if (['.', '!', '?'].includes(char)) {
-                  delay *= 3; // Longer pause after sentences
-                } else if ([',', ';', ':'].includes(char)) {
-                  delay *= 2; // Medium pause after clauses
+                // Send start event only if not already sent
+                if (!startEventSent) {
+                  controller.enqueue(`data: ${JSON.stringify({ type: 'start', judge: judgeName })}\n\n`);
                 }
 
-                await new Promise(resolve => setTimeout(resolve, delay));
+                // Stream characters with realistic timing
+                for (let i = 0; i < mockResponse.length; i++) {
+                  const char = mockResponse[i];
+                  fullResponse += char;
 
+                  // Add realistic pauses for punctuation
+                  let delay = charDelay;
+                  if (['.', '!', '?'].includes(char)) {
+                    delay *= 3; // Longer pause after sentences
+                  } else if ([',', ';', ':'].includes(char)) {
+                    delay *= 2; // Medium pause after clauses
+                  }
+
+                  await new Promise(resolve => setTimeout(resolve, delay));
+
+                  controller.enqueue(`data: ${JSON.stringify({
+                    type: 'chunk',
+                    content: char,
+                    fullContent: fullResponse
+                  })}\n\n`);
+                }
+
+                // Send completion event
                 controller.enqueue(`data: ${JSON.stringify({
-                  type: 'chunk',
-                  content: char,
-                  fullContent: fullResponse
+                  type: 'complete',
+                  content: fullResponse,
+                  judge: judgeName,
+                  isMock: true
                 })}\n\n`);
               }
-
-              // Send completion event
-              controller.enqueue(`data: ${JSON.stringify({
-                type: 'complete',
-                content: fullResponse,
-                judge: judgeName,
-                isMock: true
-              })}\n\n`);
             }
           }
 
