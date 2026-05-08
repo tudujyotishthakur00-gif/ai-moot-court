@@ -13,7 +13,7 @@ interface JudgeRequestBody {
 }
 
 function getMockResponse(
-  judgeId: string,
+  judgeId: 'CHIEF_JUSTICE' | 'JUSTICE_RAO' | 'JUSTICE_SEN',
   mootArticles: MootArticle[],
   selectedSide: 'Petitioner' | 'Respondent',
   transcript: TranscriptEntry[],
@@ -37,13 +37,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const { judgeName, judgeId, mootArticles, selectedSide, transcript, studentArgument } = body;
 
-    // If Gemini API key is not set, provide mock responses in development
-    if (!process.env.GEMINI_API_KEY) {
+    // If OpenAI API key is not set, check for Gemini, else provide mock responses in development
+    if (!process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY) {
       const mockResponse = getMockResponse(judgeId, mootArticles, selectedSide, transcript, studentArgument);
 
       // Log helpful message
       console.log(
-        `⚠️  Using mock judge response from ${judgeName}. To use real Gemini responses, set GEMINI_API_KEY in .env.local`
+        `⚠️  Using mock judge response from ${judgeName}. To use real AI responses, set OPENAI_API_KEY or GEMINI_API_KEY in .env.local`
       );
 
       return NextResponse.json(
@@ -57,36 +57,67 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // Real Gemini implementation would go here
+    // Prefer OpenAI if available, else use Gemini
+    const useOpenAI = !!process.env.OPENAI_API_KEY;
+console.log("KEY EXISTS:", !!process.env.OPENAI_API_KEY);
+console.log("API KEY START:", process.env.OPENAI_API_KEY?.slice(0, 10));
+
     try {
-      const { geminiClient } = await import('@lib/gemini/client');
-      const { getSystemPromptForJudge, buildJudgeContext } = await import('@lib/gemini/prompts');
+      let judgeResponse = '';
 
-      // Build the context for the judge
-      const judgeContext = buildJudgeContext(body.mootTitle, body.selectedSide, body.transcript);
+      if (useOpenAI) {
+        const { openaiClient } = await import('@lib/openai/client');
+        const { getSystemPromptForJudge, buildJudgeContext } = await import('@lib/openai/prompts');
 
-      // Get the system prompt for the chosen judge
-      const systemPrompt = getSystemPromptForJudge(judgeId);
+        // Build the context for the judge
+        const judgeContext = buildJudgeContext(body.mootTitle, body.selectedSide, body.transcript);
 
-      // Call Gemini API
-      const model = geminiClient.getGenerativeModel({ 
-        model: 'gemini-1.5-flash',
-        systemInstruction: systemPrompt
-      });
+        // Get the system prompt for the chosen judge
+        const systemPrompt = getSystemPromptForJudge(judgeId);
 
-      const prompt = `${judgeContext}\n\nCounsel's latest argument: ${studentArgument}`;
+        // Call OpenAI API
 
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
+        console.log("USING MODEL: gpt-4o-mini");
+        
+        const completion = await openaiClient.chat.completions.create({
+          model: 'gpt-4o-mini',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: `${judgeContext}\n\nCounsel's latest argument: ${studentArgument}` }
+          ],
+          max_tokens: 150,
           temperature: 0.7,
-          maxOutputTokens: 150,
-        }
-      });
+        });
 
-      const judgeResponse =
-        result.response.text().trim() ||
-        'The bench is considering your argument. Please continue.';
+        judgeResponse = completion.choices[0]?.message?.content?.trim() || 'The bench is considering your argument. Please continue.';
+      } else {
+        const { geminiClient } = await import('@lib/gemini/client');
+        const { getSystemPromptForJudge, buildJudgeContext } = await import('@lib/gemini/prompts');
+
+        // Build the context for the judge
+        const judgeContext = buildJudgeContext(body.mootTitle, body.selectedSide, body.transcript);
+
+        // Get the system prompt for the chosen judge
+        const systemPrompt = getSystemPromptForJudge(judgeId);
+
+        // Call Gemini API
+        const model = geminiClient.getGenerativeModel({ 
+          model: 'gemini-1.5-flash',
+          systemInstruction: systemPrompt
+        });
+
+        const prompt = `${judgeContext}\n\nCounsel's latest argument: ${studentArgument}`;
+
+        const result = await model.generateContent({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 150,
+          }
+        });
+
+        judgeResponse = result.response.text().trim() || 'The bench is considering your argument. Please continue.';
+      }
 
       return NextResponse.json(
         {
@@ -98,8 +129,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 200 }
       );
     } catch (error) {
-      console.error('Gemini API error:', error);
-      throw error;
+      console.error('API error:', error);
+
+      const fallbackResponse = getMockResponse(judgeId, mootArticles, selectedSide, transcript, studentArgument);
+
+      return NextResponse.json(
+        {
+          message: fallbackResponse,
+          judge: judgeName,
+          judgeId: judgeId,
+          isMock: true,
+        },
+        { status: 200 }
+      );
     }
   } catch (error) {
     console.error('Judge API error:', error);

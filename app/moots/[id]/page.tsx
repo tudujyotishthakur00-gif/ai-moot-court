@@ -33,6 +33,8 @@ export default function MootSelectionPage() {
   const handleSelectSide = (side: 'Petitioner' | 'Respondent') => {
     setSelectedMoot(moot.id);
     setSelectedSide(side);
+   console.log('MOOT ID:', moot.id);
+    console.log('SELECTED SIDE:', side);
     router.push(`/courtroom/${moot.id}`);
   };
 

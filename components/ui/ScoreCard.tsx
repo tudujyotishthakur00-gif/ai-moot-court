@@ -19,8 +19,7 @@ export function ScoreCard({ title, value, max = 25 }: ScoreCardProps) {
       </div>
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-court-gold to-[#f7e7b0]"
-          style={{ width: `${normalizedPercentage}%` }}
+          className={`h-full rounded-full bg-gradient-to-r from-court-gold to-[#f7e7b0] w-[${normalizedPercentage}%]`}
         />
       </div>
     </div>

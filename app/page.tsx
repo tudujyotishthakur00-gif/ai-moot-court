@@ -11,16 +11,19 @@ const features = [
     title: 'Immersive Courtroom',
     description: 'Practice oral advocacy in a premium mock courtroom environment designed for modern legal learning.',
     icon: BookOpen,
+    href: '/moots',
   },
   {
     title: 'Constitutional Workflow',
     description: 'Master Articles 14, 19 and 21 with cases grounded in Indian jurisprudence and structured argument flow.',
     icon: Eye,
+    href: '/workflow',
   },
   {
     title: 'Realtime Feedback',
     description: 'Track your transcript, session pace, and performance metrics with polished mock scoring mechanics.',
     icon: Sparkles,
+    href: '/analytics',
   },
 ];
 
@@ -92,22 +95,44 @@ export default function HomePage() {
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
-          {features.map((feature) => {
-            const Icon = feature.icon;
-            return (
-              <Card key={feature.title} className="group overflow-hidden">
-                <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/8 text-court-gold transition group-hover:scale-105">
-                  <Icon className="h-6 w-6" />
-                </div>
-                <h3 className="mt-6 text-xl font-semibold text-white">{feature.title}</h3>
-                <p className="mt-3 text-sm leading-7 text-white/70">{feature.description}</p>
-                <div className="mt-6 flex items-center gap-2 text-sm font-semibold text-court-gold">
-                  <span>Explore</span>
-                  <ArrowRight className="h-4 w-4" />
-                </div>
-              </Card>
-            );
-          })}
+          {features.map((feature) => (
+            <Link
+    key={feature.title}
+    href={feature.href}
+    className="block"
+  >
+    <Card
+      className="
+        cursor-pointer
+        transition-all
+        duration-300
+        hover:scale-[1.02]
+        hover:border-blue-500
+        hover:shadow-xl
+      "
+    >
+      <div className="space-y-5">
+  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5 text-court-gold">
+    <feature.icon className="h-7 w-7" />
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-2xl font-semibold text-white">
+      {feature.title}
+    </h3>
+
+    <p className="text-base leading-8 text-white/70">
+      {feature.description}
+    </p>
+  </div>
+
+  <div className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.3em] text-court-gold">
+    Explore <ArrowRight className="h-4 w-4" />
+  </div>
+</div>
+    </Card>
+  </Link>
+))}
         </div>
       </motion.section>
     </main>

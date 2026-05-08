@@ -1,6 +1,6 @@
-# AI Moot Court Simulator — Phase 1
+# AI Moot Court Simulator — Phase 2 Complete
 
-A web-based mock courtroom experience for Indian law students built with Next.js, TypeScript, TailwindCSS, Framer Motion, Zustand, and Lucide icons.
+A web-based mock courtroom experience for Indian law students built with Next.js, TypeScript, TailwindCSS, Framer Motion, Zustand, and OpenAI integration.
 
 ## Project Features
 

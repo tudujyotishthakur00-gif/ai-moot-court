@@ -8,7 +8,12 @@ import { getMootById } from '@services/mootService';
 import { useMootStore } from '@store/useMootStore';
 import { useTimer } from '@hooks/useTimer';
 import { createStudentEntry, getInitialScore, updateMockScore } from '@lib/mocks';
-import { callJudgeAPI, rotateJudge } from '@lib/judgeClient';
+import {
+  callStreamingJudgeAPI,
+  StreamingJudgeResponse,
+  rotateJudge,
+} from '@lib/judgeClient';
+import { StreamingTranscript } from '@components/courtroom/StreamingTranscript';
 import type { JudgeSideType } from '@lib/judgeClient';
 import { useToast } from '@design-system/Toast';
 import { TopNavbar } from '@components/ui/TopNavbar';
@@ -25,6 +30,8 @@ export default function CourtroomPage() {
   const router = useRouter();
   const [input, setInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingResponse, setStreamingResponse] = useState<StreamingJudgeResponse | null>(null);
   const { toast } = useToast();
 
   const selectedSide = useMootStore((state) => state.selectedSide);
@@ -82,46 +89,78 @@ export default function CourtroomPage() {
       const nextJudgeId = rotateJudge(currentJudgeId as JudgeSideType | null);
       setCurrentJudgeId(nextJudgeId);
 
-      // Call the AI judge API with new interface
-      const { message: judgeMessage, judge: judgeName } = await callJudgeAPI(
+      // Start streaming judge response
+      setIsStreaming(true);
+      setStreamingResponse(null);
+
+      await callStreamingJudgeAPI(
         input,
         nextJudgeId,
         moot.title,
         moot.articles,
         selectedSide,
-        [...transcript, studentEntry]
+        [...transcript, studentEntry],
+        (response: StreamingJudgeResponse) => {
+          setStreamingResponse(response);
+
+          if (response.type === 'complete') {
+            if (response.content && response.judge) {
+              // Add completed judge response to transcript
+              const judgeEntry = {
+                speaker: 'Judge' as const,
+                message: response.content,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                judgeName: response.judge,
+                judgeId: nextJudgeId,
+              };
+              addTranscriptEntry(judgeEntry);
+
+              // Update score contextually based on response quality
+              setScore(updateMockScore(score));
+
+              toast.success(`${response.judge}: Question posed to the bench.`);
+            }
+            
+            // Stop streaming
+            setIsStreaming(false);
+            setStreamingResponse(null);
+          } else if (response.type === 'error') {
+            setIsStreaming(false);
+            setStreamingResponse(null);
+            toast.error('Failed to get judge response. Please try again.');
+          }
+        }
       );
-
-      // Add judge response to transcript with judge information
-      const judgeEntry = {
-        speaker: 'Judge' as const,
-        message: judgeMessage,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        judgeName: judgeName,
-        judgeId: nextJudgeId,
-      };
-      addTranscriptEntry(judgeEntry);
-
-      // Update score contextually based on response quality
-      setScore(updateMockScore(score));
-
-      toast.success(`${judgeName}: Question posed to the bench.`);
     } catch (error) {
-      console.error('Error getting judge response:', error);
-      toast.error('Failed to get judge response. Please try again.');
+      console.error('Error starting streaming:', error);
+      setIsStreaming(false);
+      setStreamingResponse(null);
+      toast.error('Failed to start judge response. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (!moot || !selectedSide || !_hydrated) {
-    return (
-      <div className="py-24 text-center text-white">
-        <p className="text-xl font-semibold">Loading courtroom...</p>
-        <p className="mt-3 text-white/70">Redirecting to side selection if needed.</p>
-      </div>
-    );
-  }
+  if (!_hydrated) {
+  return (
+    <div className="py-24 text-center text-white">
+      <p className="text-xl font-semibold">Loading courtroom...</p>
+    </div>
+  );
+}
+
+if (!moot) {
+  return (
+    <div className="py-24 text-center text-white">
+      <p className="text-xl font-semibold">Moot not found.</p>
+    </div>
+  );
+}
+
+if (!selectedSide) {
+  router.push(`/moots/${moot.id}`);
+  return null;
+}
 
   return (
     <main className="grid gap-10 py-8 text-white">
@@ -192,6 +231,14 @@ export default function CourtroomPage() {
           </div>
 
           <TranscriptPanel items={transcript} />
+
+          <StreamingTranscript
+            isStreaming={isStreaming}
+            streamingResponse={streamingResponse}
+            onComplete={(fullResponse, judge) => {
+              // This is handled in the streaming callback above
+            }}
+          />
         </div>
 
         <aside className="space-y-6">

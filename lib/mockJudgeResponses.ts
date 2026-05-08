@@ -227,17 +227,20 @@ export function selectJudgeResponses(
   article: MootArticle,
   judgeSide: JudgeSideType
 ): string[] {
-  // Route to appropriate response set
-  if (article === 'Article 14') {
-    return ARTICLE_14_RESPONSES[judgeSide] || [];
+  const judgeResponses =
+    article === 'Article 14'
+      ? ARTICLE_14_RESPONSES[judgeSide]
+      : article === 'Article 19'
+      ? ARTICLE_19_RESPONSES[judgeSide]
+      : article === 'Article 21'
+      ? ARTICLE_21_RESPONSES[judgeSide]
+      : undefined;
+
+  if (!judgeResponses) {
+    return [];
   }
-  if (article === 'Article 19') {
-    return ARTICLE_19_RESPONSES[judgeSide] || [];
-  }
-  if (article === 'Article 21') {
-    return ARTICLE_21_RESPONSES[judgeSide] || [];
-  }
-  return [];
+
+  return [...judgeResponses.petitioner, ...judgeResponses.respondent];
 }
 
 export function getContextualResponse(
@@ -248,9 +251,10 @@ export function getContextualResponse(
 ): string {
   // If we have transcripts, use contextual follow-ups sometimes
   if (transcript.length > 2 && Math.random() > 0.4) {
+    const sideKey = selectedSide.toLowerCase() as 'petitioner' | 'respondent';
     const followUps =
-      CONTEXTUAL_FOLLOW_UPS[selectedSide][
-        selectedSide === 'Petitioner' && Math.random() > 0.5 ? 'challenging' : 'reinforcing'
+      CONTEXTUAL_FOLLOW_UPS[sideKey][
+        sideKey === 'petitioner' && Math.random() > 0.5 ? 'challenging' : 'reinforcing'
       ];
     return followUps[Math.floor(Math.random() * followUps.length)];
   }
