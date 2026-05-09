@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import { ArrowRight, CircleDot } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowRight, CircleDot, Mic, StopCircle, Volume2, VolumeX } from 'lucide-react';
 import { getMootDetails } from '@lib/moots/getMootDetails';
+import { useVoiceInput } from '@hooks/useVoiceInput';
 import { LitigationStage } from '@lib/litigation';
 import { PermissionResolver, LitigationRole, ProceduralAction } from '@lib/quantum-rbac';
 import { QuantumCourtFile } from '@lib/court-file';
@@ -12,6 +13,7 @@ import { CourtFileVisualizer } from '@components/court-file';
 import { useMootStore } from '@store/useMootStore';
 import { useTimer } from '@hooks/useTimer';
 import { useStreamingJudge } from '@hooks/useStreamingJudge';
+import { useJudgeVoice } from '@hooks/useJudgeVoice';
 import { createStudentEntry, getInitialScore, updateQuantumScore } from '@lib/mocks';
 import { rotateJudge, getJudgeNameFromId } from '@lib/judgeClient';
 import type { JudgeSideType } from '@lib/judgeClient';
@@ -47,7 +49,18 @@ export default function CourtroomPage() {
   const setScore = useMootStore((state) => state.setScore);
   const currentJudgeId = useMootStore((state) => state.currentJudgeId);
   const setCurrentJudgeId = useMootStore((state) => state.setCurrentJudgeId);
+  const rollingSummary = useMootStore((state) => state.rollingSummary);
+  const setRollingSummary = useMootStore((state) => state.setRollingSummary);
+  const concessions = useMootStore((state) => state.concessions);
+  const addConcessions = useMootStore((state) => state.addConcessions);
+  const contradictions = useMootStore((state) => state.contradictions);
+  const addContradictions = useMootStore((state) => state.addContradictions);
+  const voiceEnabled = useMootStore((state) => state.voiceEnabled);
+  const setVoiceEnabled = useMootStore((state) => state.setVoiceEnabled);
   const _hydrated = useMootStore((state) => state._hydrated);
+
+  // Judge voice hook
+  const judgeVoice = useJudgeVoice();
 
   const moot = useMemo(() => (id ? getMootDetails(id) : undefined), [id]);
 
@@ -91,6 +104,9 @@ export default function CourtroomPage() {
           judgeId: currentJudgeId as JudgeSideType,
           judgeName: currentJudgeId,
           transcript,
+          rollingSummary,
+          concessions,
+          contradictions,
         }
       : {
           mootTitle: '',
@@ -169,8 +185,25 @@ export default function CourtroomPage() {
   /**
    * Handle form submission and start streaming
    */
+  const handleVoiceResult = useCallback((transcript: string, isFinal: boolean) => {
+    if (!isFinal || !transcript.trim()) return;
+
+    setInput((previous) => `${previous.trim()}${previous.trim() ? ' ' : ''}${transcript.trim()}`);
+  }, []);
+
+  const { isSupported, isListening, interimTranscript, error: voiceInputError, startListening, stopListening } = useVoiceInput(handleVoiceResult);
+
+  useEffect(() => {
+    if (streaming.isActive && isListening) {
+      stopListening();
+    }
+  }, [streaming.isActive, isListening, stopListening]);
+
   const handleSubmit = async () => {
     if (!input.trim() || !moot || !selectedSide) return;
+    if (isListening) {
+      stopListening();
+    }
 
     setIsSubmitting(true);
     const studentArgument = input.trim();
@@ -225,8 +258,35 @@ export default function CourtroomPage() {
       }
 
       toast.success(`${judge}: Response recorded.`);
+
+      // Voice playback
+      if (voiceEnabled && currentJudgeId) {
+        judgeVoice.speak(fullResponse, currentJudgeId);
+      }
+
+      // Fire and forget memory analysis
+      if (moot && selectedSide) {
+        const recentTranscript = transcript.slice(-4).concat(judgeEntry);
+        fetch('/api/memory/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            currentSummary: rollingSummary,
+            recentTranscript,
+            mootTitle: moot.title,
+            selectedSide,
+          }),
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.newSummary) setRollingSummary(data.newSummary);
+            if (data.detectedConcessions?.length > 0) addConcessions(data.detectedConcessions);
+            if (data.detectedContradictions?.length > 0) addContradictions(data.detectedContradictions);
+          })
+          .catch((err) => console.error('Background memory analysis failed:', err));
+      }
     },
-    [addTranscriptEntry, currentJudgeId, score, setScore, toast, transcript.length]
+    [addTranscriptEntry, currentJudgeId, score, setScore, toast, transcript, moot, selectedSide, rollingSummary, setRollingSummary, addConcessions, addContradictions, judgeVoice.speak, voiceEnabled]
   );
 
   /**
@@ -273,9 +333,21 @@ export default function CourtroomPage() {
         title={moot.title}
         subtitle={`${selectedSide} side active • ${moot.articles.join(', ')}`}
         action={
-          <Button variant="secondary" onClick={() => router.push('/results/' + moot.id)}>
-            Exit
-          </Button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => {
+                if (voiceEnabled && judgeVoice.isSpeaking) judgeVoice.stop();
+                setVoiceEnabled(!voiceEnabled);
+              }}
+              className="p-2 rounded-full border border-white/10 bg-white/5 text-white/70 hover:text-white hover:bg-white/10 transition"
+              title={voiceEnabled ? 'Disable Judge Voice' : 'Enable Judge Voice'}
+            >
+              {voiceEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+            </button>
+            <Button variant="secondary" onClick={() => router.push('/results/' + moot.id)}>
+              Exit
+            </Button>
+          </div>
         }
       />
 
@@ -335,14 +407,27 @@ export default function CourtroomPage() {
 
                 {/* Controls */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <Button
-                    onClick={handleSubmit}
-                    disabled={isSubmitting || !input.trim() || streaming.isActive || !canPresentArgument.isAllowed}
-                    style={{ opacity: canPresentArgument.isAllowed ? 1 : 0.5, transition: 'opacity 300ms' }}
-                    title={!canPresentArgument.isAllowed ? 'Permission to present arguments is not available at this stage.' : 'Submit your argument'}
-                  >
-                    {isSubmitting ? 'Presenting...' : 'Submit Argument'}
-                  </Button>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <Button
+                      onClick={handleSubmit}
+                      disabled={isSubmitting || !input.trim() || streaming.isActive || !canPresentArgument.isAllowed}
+                      style={{ opacity: canPresentArgument.isAllowed ? 1 : 0.5, transition: 'opacity 300ms' }}
+                      title={!canPresentArgument.isAllowed ? 'Permission to present arguments is not available at this stage.' : 'Submit your argument'}
+                    >
+                      {isSubmitting ? 'Presenting...' : 'Submit Argument'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={isListening ? stopListening : startListening}
+                      disabled={!isSupported || streaming.isActive || isSubmitting}
+                      className="min-w-[12rem]"
+                      title={!isSupported ? 'Voice input is not available in this browser.' : isListening ? 'Stop live speech capture' : 'Start voice input for your argument'}
+                    >
+                      {isListening ? <StopCircle className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}
+                      {isListening ? 'Stop Voice Capture' : 'Use Voice Input'}
+                    </Button>
+                  </div>
+
                   <div className="flex items-center gap-3">
                     {!streaming.isActive && (
                       <Timer
@@ -352,12 +437,32 @@ export default function CourtroomPage() {
                         size="sm"
                       />
                     )}
-                    <div className="flex items-center gap-2 text-sm text-white/70">
-                      <ArrowRight className="h-4 w-4" />
-                      <span>{streaming.isActive ? 'Judge responding...' : 'Judges will rotate.'}</span>
+                    <div className="flex flex-col gap-1 text-sm text-white/70">
+                      <div className="flex items-center gap-2">
+                        <ArrowRight className="h-4 w-4" />
+                        <span>{streaming.isActive ? 'Judge responding...' : 'Judges will rotate.'}</span>
+                      </div>
+                      <p className="text-xs text-white/60">
+                        {isSupported
+                          ? isListening
+                            ? 'Listening... speak clearly into your microphone.'
+                            : 'Tap voice input to dictate your next submission.'
+                          : 'Voice input unavailable in this browser.'}
+                      </p>
                     </div>
                   </div>
                 </div>
+                {(interimTranscript || voiceInputError) && (
+                  <div className="rounded-3xl border border-white/10 bg-white/5 p-3 text-sm text-white/80">
+                    {voiceInputError ? (
+                      <p className="text-orange-300">{voiceInputError}</p>
+                    ) : (
+                      <p>
+                        <strong>Live transcription:</strong> {interimTranscript || 'Waiting for speech...'}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </Card>
           </div>
@@ -413,6 +518,43 @@ export default function CourtroomPage() {
                 <p>Watch the transcript flow for judge reaction patterns.</p>
                 <p>Use the score breakdown to sharpen your next round.</p>
               </div>
+
+              {/* Memory Stats */}
+              <AnimatePresence>
+                {(rollingSummary || concessions.length > 0 || contradictions.length > 0) && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="mt-4 space-y-4 border-t border-white/10 pt-4"
+                  >
+                    {concessions.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.1 }}
+                      >
+                        <p className="text-xs uppercase tracking-wider text-orange-400/80 mb-1">Detected Concessions</p>
+                        <ul className="list-disc pl-4 text-xs text-orange-200/80 space-y-1">
+                          {concessions.map((c, i) => <li key={i}>{c}</li>)}
+                        </ul>
+                      </motion.div>
+                    )}
+                    {contradictions.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.2 }}
+                      >
+                        <p className="text-xs uppercase tracking-wider text-red-400/80 mb-1">Detected Contradictions</p>
+                        <ul className="list-disc pl-4 text-xs text-red-200/80 space-y-1">
+                          {contradictions.map((c, i) => <li key={i}>{c}</li>)}
+                        </ul>
+                      </motion.div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Stream Status */}
               {streaming.state !== 'idle' && (

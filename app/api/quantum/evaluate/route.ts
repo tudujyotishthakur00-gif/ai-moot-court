@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { executeQuantumEvaluation } from '@lib/quantum/quantumExecutor';
 
+export const maxDuration = 10;
+
 interface QuantumRequestBody {
   argument: string;
   transcriptLength: number;

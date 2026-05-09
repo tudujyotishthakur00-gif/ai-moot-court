@@ -2,7 +2,14 @@
  * @file Implements the Quantum Judicial Reasoning Engine.
  */
 
-import { CourtroomInteractionState, JudicialBehavior, JudicialObservation } from './types';
+import {
+  CourtroomInteractionState,
+  JudicialBehavior,
+  JudicialObservation,
+  ServiceAttempt,
+  ServiceDeliveryGraph,
+  PredictedStrategyOutcome,
+} from './types';
 export { calculateProceduralEntropy, createMockTimelineEvent, getProbabilisticNextStates } from '@lib/procedural-quantum/engine';
 
 // Helper to keep values between 0 and 1
@@ -41,6 +48,43 @@ export function calculateDynamicBehavior(
     skepticism: clamp(skepticism),
     proceduralFocus: clamp(proceduralFocus),
   };
+}
+
+export function calculateServiceProbabilities(attempts: ServiceAttempt[]) {
+  if (attempts.length === 0) {
+    return { initial: 1 };
+  }
+  return attempts.reduce<Record<string, number>>((acc, attempt, index) => {
+    acc[attempt.attemptId] = 1 + index * 0.1;
+    return acc;
+  }, {});
+}
+
+export function calculateServiceEntropy(probabilities: number[]) {
+  if (!probabilities.length) return 0;
+  const total = probabilities.reduce((sum, value) => sum + value, 0);
+  const normalized = total === 0 ? probabilities.map(() => 0) : probabilities.map((value) => value / total);
+  return normalized.reduce((entropy, probability) => {
+    if (probability <= 0) return entropy;
+    return entropy - probability * Math.log2(probability);
+  }, 0);
+}
+
+export function simulateParallelRetrySimulations(graph: ServiceDeliveryGraph): PredictedStrategyOutcome[] {
+  return [
+    {
+      strategy: { strategyId: 'retry-alternative', description: 'Retry service using an alternative method.' },
+      successProbability: 0.42,
+      estimatedCost: 250,
+      entangledConsequences: ['Potential delay', 'Higher cost'],
+    },
+    {
+      strategy: { strategyId: 'escalate-substitution', description: 'Escalate to substituted service.' },
+      successProbability: 0.58,
+      estimatedCost: 420,
+      entangledConsequences: ['Improved success chance', 'Increased paperwork'],
+    },
+  ];
 }
 
 /**

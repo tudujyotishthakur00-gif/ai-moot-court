@@ -99,7 +99,7 @@ export default function HomePage() {
             <Link
     key={feature.title}
     href={feature.href}
-    className="block"
+    className="block group"
   >
     <Card
       className="
@@ -107,12 +107,12 @@ export default function HomePage() {
         transition-all
         duration-300
         hover:scale-[1.02]
-        hover:border-blue-500
-        hover:shadow-xl
+        hover:border-court-gold/50
+        hover:shadow-[0_0_30px_-5px_rgba(212,175,55,0.15)]
       "
     >
       <div className="space-y-5">
-  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5 text-court-gold">
+  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5 text-court-gold transition-colors duration-300 group-hover:bg-court-gold/10">
     <feature.icon className="h-7 w-7" />
   </div>
 
@@ -127,7 +127,7 @@ export default function HomePage() {
   </div>
 
   <div className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.3em] text-court-gold">
-    Explore <ArrowRight className="h-4 w-4" />
+    Explore <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
   </div>
 </div>
     </Card>
