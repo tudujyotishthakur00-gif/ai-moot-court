@@ -21,6 +21,9 @@ export interface StreamingHookOptions {
   judgeId: JudgePersonaId;
   judgeName: string; // This should be JudgePersona.name
   transcript: any[];
+  rollingSummary?: string;
+  concessions?: string[];
+  contradictions?: string[];
 }
 
 export interface StreamingHookResult {
@@ -129,6 +132,9 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
             mootTitle: options.mootTitle,
             selectedSide: options.selectedSide,
             transcript: options.transcript,
+            rollingSummary: options.rollingSummary,
+            concessions: options.concessions,
+            contradictions: options.contradictions,
           }),
         });
 

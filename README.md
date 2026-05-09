@@ -30,6 +30,16 @@ npm run dev
 
 Open your browser at `http://localhost:3000`.
 
+## Production Deployment
+
+Run the deployment preflight before shipping:
+
+```bash
+npm run deploy:check
+```
+
+Set `GEMINI_API_KEY` and/or `OPENAI_API_KEY` in Vercel for real AI judge responses. See `DEPLOYMENT.md` for the full Vercel checklist, production smoke test, and runtime notes.
+
 ## Folder Structure
 
 - `app/` - Next.js App Router pages and layout
@@ -64,6 +74,6 @@ Advanced components ready for future development:
 
 ## Notes
 
-This Phase 1 implementation is intentionally mock-driven. No real AI or backend integrations are included. All courtroom interactions are simulated locally.
+The app can run with mock responses for demos, but production AI judge responses require `GEMINI_API_KEY` and/or `OPENAI_API_KEY`.
 
 The design system provides a foundation for Phase 2 features like user accounts, real-time multiplayer, advanced scoring, and AI integration.

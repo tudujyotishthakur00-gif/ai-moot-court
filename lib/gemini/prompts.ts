@@ -79,7 +79,16 @@ export function getSystemPromptForJudge(judgeName: string): string {
   return persona.systemPrompt;
 }
 
-export function buildJudgeContext(mootTitle: string, selectedSide: 'Petitioner' | 'Respondent', transcript: TranscriptEntry[]): string {
+export function buildJudgeContext(
+  mootTitle: string,
+  selectedSide: 'Petitioner' | 'Respondent',
+  transcript: TranscriptEntry[],
+  memoryState?: {
+    rollingSummary?: string;
+    concessions?: string[];
+    contradictions?: string[];
+  }
+): string {
   const transcriptText = transcript
     .map((entry) => {
       const speaker = entry.speaker === 'Judge' ? 'Judge' : 'Counsel';
@@ -87,9 +96,22 @@ export function buildJudgeContext(mootTitle: string, selectedSide: 'Petitioner' 
     })
     .join('\n');
 
+  let memoryContext = '';
+  if (memoryState) {
+    if (memoryState.rollingSummary) {
+      memoryContext += `\nPrior Argument Summary:\n${memoryState.rollingSummary}\n`;
+    }
+    if (memoryState.concessions && memoryState.concessions.length > 0) {
+      memoryContext += `\nCounsel's Concessions:\n${memoryState.concessions.map(c => `- ${c}`).join('\n')}\n`;
+    }
+    if (memoryState.contradictions && memoryState.contradictions.length > 0) {
+      memoryContext += `\nIdentified Contradictions in Counsel's Argument:\n${memoryState.contradictions.map(c => `- ${c}`).join('\n')}\n`;
+    }
+  }
+
   return `Current Moot: ${mootTitle}
 Counsel is arguing for the: ${selectedSide}
-
+${memoryContext}
 Conversation so far:
 ${transcriptText || '(No conversation yet)'}
 

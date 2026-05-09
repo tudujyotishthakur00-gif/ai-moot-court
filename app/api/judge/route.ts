@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { TranscriptEntry, MootArticle } from '@types';
 import { selectJudgeResponses, getContextualResponse, JUDGE_PERSONAS } from '@lib/mockJudgeResponses';
 
+export const maxDuration = 30;
+
 interface JudgeRequestBody {
   studentArgument: string;
   judgeName: string;
@@ -41,8 +43,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY) {
       const mockResponse = getMockResponse(judgeId, mootArticles, selectedSide, transcript, studentArgument);
 
-      // Log helpful message
-      console.log(
+      console.warn(
         `⚠️  Using mock judge response from ${judgeName}. To use real AI responses, set OPENAI_API_KEY or GEMINI_API_KEY in .env.local`
       );
 
@@ -58,9 +59,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // Prefer OpenAI if available, else use Gemini
-    const useOpenAI = !!process.env.OPENAI_API_KEY;
-console.log("KEY EXISTS:", !!process.env.OPENAI_API_KEY);
-console.log("API KEY START:", process.env.OPENAI_API_KEY?.slice(0, 10));
+    const useOpenAI = Boolean(process.env.OPENAI_API_KEY);
 
     try {
       let judgeResponse = '';
@@ -76,9 +75,6 @@ console.log("API KEY START:", process.env.OPENAI_API_KEY?.slice(0, 10));
         const systemPrompt = getSystemPromptForJudge(judgeId);
 
         // Call OpenAI API
-
-        console.log("USING MODEL: gpt-4o-mini");
-        
         const completion = await openaiClient.chat.completions.create({
           model: 'gpt-4o-mini',
           messages: [

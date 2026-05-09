@@ -1,4 +1,4 @@
-export type MootArticle = 'Article 14' | 'Article 19' | 'Article 21';
+export type MootArticle = 'Article 14' | 'Article 19' | 'Article 21' | 'Article 25' | 'Article 32' | 'Article 226';
 export type MootDifficulty = 'Beginner' | 'Intermediate' | 'Advanced';
 export type MootSide = 'Petitioner' | 'Respondent';
 

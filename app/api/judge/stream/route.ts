@@ -3,6 +3,8 @@ import { geminiClient } from '@lib/gemini/client';
 import { getSystemPromptForJudge, buildJudgeContext, JUDGE_PERSONAS } from '@lib/gemini/prompts';
 import { TranscriptEntry } from '@types';
 
+export const maxDuration = 60;
+
 // Mock streaming responses for development
 const mockStreamingResponses: Record<string, string[]> = {
   CHIEF_JUSTICE: [
@@ -48,13 +50,16 @@ interface StreamRequestBody {
   mootTitle: string;
   selectedSide: 'Petitioner' | 'Respondent';
   transcript: TranscriptEntry[];
+  rollingSummary?: string;
+  concessions?: string[];
+  contradictions?: string[];
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
   try {
     const body: StreamRequestBody = await request.json();
 
-    const { judgeName, judgeSide, mootTitle, selectedSide, transcript, studentArgument } = body;
+    const { judgeName, judgeSide, mootTitle, selectedSide, transcript, studentArgument, rollingSummary, concessions, contradictions } = body;
 
     // Validate the judge side
     if (!JUDGE_PERSONAS[judgeSide]) {
@@ -72,7 +77,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
           // If Gemini key is not set, use mock streaming
           if (!process.env.GEMINI_API_KEY) {
-            console.log('⚠️ Using mock streaming response. To use real Gemini responses, set GEMINI_API_KEY in .env.local');
+            console.warn('⚠️ Using mock streaming response. To use real Gemini responses, set GEMINI_API_KEY in .env.local');
 
             const mockResponse = getRandomMockResponse(judgeSide);
             const typingSpeed = getTypingSpeed(judgeSide);
@@ -115,11 +120,15 @@ export async function POST(request: NextRequest): Promise<Response> {
             // Try real Gemini streaming, fall back to mock on failure
             let startEventSent = false;
             try {
-              const judgeContext = buildJudgeContext(mootTitle, selectedSide, transcript);
+              const judgeContext = buildJudgeContext(mootTitle, selectedSide, transcript, {
+                rollingSummary,
+                concessions,
+                contradictions
+              });
               const systemPrompt = getSystemPromptForJudge(judgeSide);
 
               const model = geminiClient.getGenerativeModel({
-                model: 'gemini-2.5-flash',
+                model: 'gemini-1.5-flash',
                 systemInstruction: systemPrompt,
               });
 
@@ -163,7 +172,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                 isMock: false
               })}\n\n`);
             } catch (geminiError) {
-              console.log('⚠️ Gemini streaming failed:', geminiError);
+              console.warn('⚠️ Gemini streaming failed:', geminiError);
 
               if (fullResponse.length > 0) {
                 // We already started streaming partial response. Terminate gracefully.
@@ -174,7 +183,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                   isMock: false
                 })}\n\n`);
               } else {
-                console.log('⚠️ Falling back to mock response.');
+                console.warn('⚠️ Falling back to mock response.');
                 const mockResponse = getRandomMockResponse(judgeSide);
                 const typingSpeed = getTypingSpeed(judgeSide);
                 const charDelay = 1000 / typingSpeed; // milliseconds per character
