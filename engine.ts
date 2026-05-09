@@ -1,106 +1,92 @@
 /**
- * @file Implements the Quantum Branch Evaluator for the refiling workflow.
- * This engine generates and scores potential correction pathways.
+ * @file Implements the Quantum Judicial Reasoning Engine.
  */
 
-import { DefectSeverity } from '@lib/ai-defect-detector';
-import { FilingDefectType, ScrutinyObjection } from '@lib/registry-scrutiny';
-import { CorrectionAction, CorrectionPathway, RefilingOutcome } from './types';
+import { CourtroomInteractionState, JudicialBehavior, JudicialObservation } from './types';
+export { calculateProceduralEntropy, createMockTimelineEvent, getProbabilisticNextStates } from '@lib/procedural-quantum/engine';
 
-// This map provides a default severity for procedural defects found by the non-AI scrutiny engine.
-const PROCEDURAL_DEFECT_SEVERITY_MAP: Record<FilingDefectType, DefectSeverity> = {
-  [FilingDefectType.MISSING_AFFIDAVIT]: DefectSeverity.HIGH,
-  [FilingDefectType.JURISDICTION_DEFECT]: DefectSeverity.CRITICAL,
-  [FilingDefectType.LIMITATION_ISSUE]: DefectSeverity.CRITICAL,
-  [FilingDefectType.IMPROPER_FORMATTING]: DefectSeverity.LOW,
-  [FilingDefectType.MISSING_ANNEXURES]: DefectSeverity.MEDIUM,
-  [FilingDefectType.PROCEDURAL_INCONSISTENCY]: DefectSeverity.HIGH,
-};
+// Helper to keep values between 0 and 1
+const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
- * Generates a set of plausible correction pathways for a list of defects.
- * @param defects The list of defects to address.
- * @returns An array of possible CorrectionPathways.
+ * Calculates the dynamic, context-aware behavior of a judge for a single interaction.
+ * This simulates "entangled" courtroom interactions where the lawyer's performance
+ * and the case's state influence the judge's behavior.
+ * @param baseBehavior The judge's baseline personality.
+ * @param interactionState The current state of the courtroom.
+ * @returns A new, dynamic JudicialBehavior object.
  */
-export function generateCorrectionPathways(defects: ScrutinyObjection[]): CorrectionPathway[] {
-  if (defects.length === 0) return [];
+export function calculateDynamicBehavior(
+  baseBehavior: JudicialBehavior,
+  interactionState: CourtroomInteractionState
+): JudicialBehavior {
+  let { patience, skepticism, proceduralFocus } = baseBehavior;
 
-  const pathways: CorrectionPathway[] = [];
+  // --- Entanglement Rules ---
 
-  // Pathway 1: Fix everything (ideal scenario)
-  const fixAllActions: CorrectionAction[] = defects.map((defect) => ({
-    defectToAddress: defect.defectType,
-    actionTaken: `Corrected defect: ${defect.defectType}`,
-    correctionQuality: 0.95, // Assume a high-quality correction
-  }));
-  pathways.push({ pathwayId: 'fix-all', actions: fixAllActions });
+  // 1. A high-quality argument increases patience and lowers skepticism.
+  patience += (interactionState.argumentQuality - 0.5) * 0.2; // Max change of +/- 0.1
+  skepticism -= (interactionState.argumentQuality - 0.5) * 0.15; // Max change of +/- 0.075
 
-  // Pathway 2: Fix only High and Critical defects
-  const fixHighSeverityActions: CorrectionAction[] = defects
-    .filter((d) => [DefectSeverity.HIGH, DefectSeverity.CRITICAL].includes(PROCEDURAL_DEFECT_SEVERITY_MAP[d.defectType]))
-    .map((defect) => ({
-      defectToAddress: defect.defectType,
-      actionTaken: `Corrected high-severity defect: ${defect.defectType}`,
-      correctionQuality: 0.9,
-    }));
+  // 2. As time goes on, patience decreases, especially for an impatient judge.
+  const timeFactor = Math.min(interactionState.timeElapsedSeconds / 600, 1); // Normalize over 10 mins
+  patience -= timeFactor * (1 - baseBehavior.patience) * 0.5;
 
-  if (fixHighSeverityActions.length > 0 && fixHighSeverityActions.length < defects.length) {
-    pathways.push({ pathwayId: 'fix-high-severity', actions: fixHighSeverityActions });
-  }
+  // 3. High procedural entropy (uncertainty) makes a procedural judge more focused on procedure.
+  proceduralFocus += interactionState.proceduralEntropy * baseBehavior.proceduralFocus * 0.3;
 
-  // Pathway 3: Fix only the single most severe defect
-  const mostSevereDefect = defects.sort((a, b) => {
-    const severityA = Object.values(DefectSeverity).indexOf(PROCEDURAL_DEFECT_SEVERITY_MAP[a.defectType]);
-    const severityB = Object.values(DefectSeverity).indexOf(PROCEDURAL_DEFECT_SEVERITY_MAP[b.defectType]);
-    return severityB - severityA;
-  })[0];
-
-  if (mostSevereDefect && defects.length > 1) {
-    pathways.push({
-      pathwayId: `fix-only-${mostSevereDefect.defectType}`,
-      actions: [
-        {
-          defectToAddress: mostSevereDefect.defectType,
-          actionTaken: `Focused correction on primary defect: ${mostSevereDefect.defectType}`,
-          correctionQuality: 0.98,
-        },
-      ],
-    });
-  }
-
-  return pathways;
+  return {
+    ...baseBehavior,
+    patience: clamp(patience),
+    skepticism: clamp(skepticism),
+    proceduralFocus: clamp(proceduralFocus),
+  };
 }
 
 /**
- * Simulates the parallel outcomes of different refiling pathways.
- * @param originalDefects The list of defects from the initial filing.
- * @returns An array of predicted outcomes for different correction strategies.
+ * Generates a probabilistic oral observation based on the judge's dynamic behavior.
+ * This simulates the judge being in a "superposition" of possible actions.
+ * @param dynamicBehavior The judge's current behavioral state.
+ * @returns A JudicialObservation object representing the "measured" outcome.
  */
-export function simulateParallelOutcomes(originalDefects: ScrutinyObjection[]): RefilingOutcome[] {
-  const pathways = generateCorrectionPathways(originalDefects);
+export function generateProbabilisticObservation(dynamicBehavior: JudicialBehavior): JudicialObservation {
+  const { proceduralFocus, constitutionalFocus, evidentiaryFocus, patience, skepticism } = dynamicBehavior;
 
-  return pathways
-    .map((pathway) => {
-      const addressedDefects = new Set(pathway.actions.map((a) => a.defectToAddress));
-      let remainingDefectWeight = 0;
+  // Create a probability distribution for different observation types
+  const weights = {
+    ProceduralQuestion: proceduralFocus * 1.2,
+    ConstitutionalProbe: constitutionalFocus,
+    FactualClarification: evidentiaryFocus * skepticism,
+    ExpressionOfImpatience: (1 - patience) * 0.8,
+    Affirmation: patience * (1 - skepticism) * 0.5,
+  };
 
-      for (const defect of originalDefects) {
-        if (!addressedDefects.has(defect.defectType)) {
-          remainingDefectWeight += 1; // Unaddressed defect adds full weight.
-        }
-      }
+  const totalWeight = Object.values(weights).reduce((sum, w) => sum + w, 0);
+  const random = Math.random() * totalWeight;
 
-      // Quantum-inspired Entanglement: Fixing a CRITICAL defect provides a "leniency bonus".
-      const fixedCritical = pathway.actions.some((a) => PROCEDURAL_DEFECT_SEVERITY_MAP[a.defectToAddress] === DefectSeverity.CRITICAL);
-      const leniencyBonus = fixedCritical ? 0.15 : 0;
-      const acceptanceProbability = Math.min(1, (1 - remainingDefectWeight / originalDefects.length) + leniencyBonus);
+  let cumulativeWeight = 0;
+  let observationType: keyof typeof weights = 'FactualClarification';
+  for (const key in weights) {
+    cumulativeWeight += weights[key as keyof typeof weights];
+    if (random < cumulativeWeight) {
+      observationType = key as keyof typeof weights;
+      break;
+    }
+  }
 
-      return {
-        pathway,
-        acceptanceProbability,
-        predictedRemainingDefects: originalDefects.length - addressedDefects.size,
-        versionEntanglementScore: addressedDefects.size / originalDefects.length,
-      };
-    })
-    .sort((a, b) => b.acceptanceProbability - a.acceptanceProbability);
+  // Generate placeholder text. In a real system, this would be used to construct a specific LLM prompt.
+  let text = '';
+  switch (observationType) {
+    case 'ProceduralQuestion': text = 'Counsel, let us turn to the procedural aspects. Is this the correct forum?'; break;
+    case 'ConstitutionalProbe': text = 'How does your argument square with the core tenets of Article 14?'; break;
+    case 'FactualClarification': text = 'The bench requires clarification on the timeline of events mentioned in your pleading.'; break;
+    case 'ExpressionOfImpatience': text = 'Please get to the point, counsel. The court\'s time is valuable.'; break;
+    case 'Affirmation': text = 'The court understands your position. Proceed.'; break;
+  }
+
+  return {
+    observationType,
+    text,
+    behavioralState: dynamicBehavior,
+  };
 }

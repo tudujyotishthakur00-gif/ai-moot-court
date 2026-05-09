@@ -1,7 +1,8 @@
 /**
- * @file Barrel file for the Quantum-Enhanced Refiling Workflow Engine.
+ * @file Barrel file for the Judicial Personality Simulation Engine.
  */
 
 export * from './types';
+export * from './behaviorMatrix';
 export * from './engine';
-export * from './workflowManager';
+export * from './manager';

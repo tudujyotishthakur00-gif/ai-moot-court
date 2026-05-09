@@ -6,6 +6,7 @@
 import { DefectSeverity } from '@lib/ai-defect-detector';
 import { FilingDefectType, ScrutinyObjection } from '@lib/registry-scrutiny';
 import { CorrectionAction, CorrectionPathway, RefilingOutcome } from '@lib/refiling-workflow/types';
+export { calculateProceduralEntropy, createMockTimelineEvent, getProbabilisticNextStates } from '@lib/procedural-quantum/engine';
 
 // This map provides a default severity for procedural defects found by the non-AI scrutiny engine.
 const PROCEDURAL_DEFECT_SEVERITY_MAP: Record<FilingDefectType, DefectSeverity> = {
