@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ArgumentEvaluator } from '@/lib/argument-evaluation/engine';
+import { ArgumentEvaluator } from '../../lib/argument-evaluation/engine';
 
 export async function POST(request: Request) {
   try {

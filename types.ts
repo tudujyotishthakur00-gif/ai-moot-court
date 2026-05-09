@@ -4,6 +4,7 @@
 
 import { LitigationStage } from '@lib/litigation';
 import type { FilingDefectType, ScrutinyObjection } from '@lib/registry-scrutiny';
+import type { ArgumentEvaluationMetrics } from '@lib/argument-evaluation/types';
 
 export enum DefectSeverity {
   LOW = 'Low',
@@ -189,6 +190,7 @@ export interface CourtroomInteractionState {
   evidenceConflict?: number;
   commercialComplexity?: number;
   counselResponsiveness?: number;
+  argumentMetrics?: ArgumentEvaluationMetrics;
 }
 
 /**

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
+    "@tailwindcss/postcss": "^4.3.0",
     "eventsource": "^4.1.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.14.0",

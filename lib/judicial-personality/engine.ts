@@ -77,7 +77,24 @@ export function calculateDynamicBehavior(
   interactionState: CourtroomInteractionState
 ): JudicialBehavior {
   const entropy = analyzeProceduralEntropy(interactionState);
-  const argumentQuality = clamp(interactionState.argumentQuality);
+  const metrics = interactionState.argumentMetrics;
+
+  // Create a composite argument quality score from detailed metrics
+  let compositeQuality = 0.5; // Default if no metrics
+  if (metrics) {
+    compositeQuality =
+      metrics.clarity * 0.25 +
+      metrics.structuralCoherence * 0.2 +
+      metrics.precedentEntanglement * 0.1 +
+      metrics.constitutionalDepth * 0.1 +
+      metrics.respectfulLanguage * 0.2 +
+      metrics.conciseness * 0.15;
+  }
+  const argumentQuality = clamp(compositeQuality);
+
+  // Create a specific penalty for poor tone or disrespect
+  const decorumPenalty = metrics ? (1 - metrics.emotionalTone) * 0.1 + (1 - metrics.respectfulLanguage) * 0.15 : 0;
+
   const timeFactor = clamp(interactionState.timeElapsedSeconds / 900);
 
   return {
@@ -85,13 +102,12 @@ export function calculateDynamicBehavior(
     constitutionalFocus: clamp(baseBehavior.constitutionalFocus + signal(interactionState, 'constitutionalSalience') * 0.34 + signal(interactionState, 'precedentComplexity') * 0.08),
     evidentiaryFocus: clamp(baseBehavior.evidentiaryFocus + signal(interactionState, 'evidenceConflict') * 0.34 + (1 - argumentQuality) * 0.08),
     commercialFocus: clamp(baseBehavior.commercialFocus + signal(interactionState, 'commercialComplexity') * 0.36 + signal(interactionState, 'precedentComplexity') * 0.08),
-    patience: clamp(
-      baseBehavior.patience +
-        (argumentQuality - 0.5) * 0.22 +
-        (signal(interactionState, 'counselResponsiveness', argumentQuality) - 0.5) * 0.14 -
-        timeFactor * baseBehavior.delaySensitivity * 0.38 -
-        entropy.volatility * 0.12
-    ),
+    patience: clamp(baseBehavior.patience +
+      (argumentQuality - 0.5) * 0.22 +
+      (signal(interactionState, 'counselResponsiveness', argumentQuality) - 0.5) * 0.14 -
+      timeFactor * baseBehavior.delaySensitivity * 0.38 -
+      entropy.volatility * 0.12 -
+      decorumPenalty),
     skepticism: clamp(
       baseBehavior.skepticism -
         (argumentQuality - 0.5) * 0.18 +
@@ -111,7 +127,19 @@ export function calculateObservationDistribution(
   interactionState: CourtroomInteractionState
 ): ObservationDistribution {
   const entropy = analyzeProceduralEntropy(interactionState);
-  const argumentQuality = clamp(interactionState.argumentQuality);
+  const metrics = interactionState.argumentMetrics;
+
+  // Create a composite argument quality score from detailed metrics
+  let compositeQuality = 0.5; // Default if no metrics
+  if (metrics) {
+    compositeQuality =
+      metrics.clarity * 0.25 +
+      metrics.structuralCoherence * 0.2 +
+      metrics.respectfulLanguage * 0.25 +
+      metrics.conciseness * 0.3;
+  }
+  const argumentQuality = clamp(compositeQuality);
+
   return normalize<JudicialObservationType>({
     ProceduralQuestion: behavior.proceduralFocus * (1 + entropy.blendedEntropy) + behavior.skepticism * 0.2,
     ConstitutionalProbe: behavior.constitutionalFocus * (1 + signal(interactionState, 'constitutionalSalience') * 0.8),

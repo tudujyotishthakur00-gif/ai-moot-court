@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { BrainCircuit } from 'lucide-react';
 import { Gauge } from '@components/ui/Gauge';
-import type { JudicialBehavior } from '@/lib/judicial-personality/types';
+import type { JudicialBehavior } from '../../lib/judicial-personality/types';
 
 export const JudicialFeedbackDashboard = ({ behavior }: { behavior: JudicialBehavior | null }) => {
   if (!behavior) {

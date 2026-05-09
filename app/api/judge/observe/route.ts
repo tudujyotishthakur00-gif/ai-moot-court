@@ -19,7 +19,7 @@ function hasInteractionState(value: unknown): value is CourtroomInteractionState
   const state = value as Partial<CourtroomInteractionState>;
   return (
     typeof state.litigationStage === 'string' &&
-    typeof state.argumentQuality === 'number' &&
+    (state.argumentMetrics === null || typeof state.argumentMetrics === 'object') &&
     typeof state.timeElapsedSeconds === 'number' &&
     typeof state.proceduralEntropy === 'number'
   );
@@ -33,8 +33,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!isPersonalityType(personalityType) || !hasInteractionState(interactionState)) {
       return NextResponse.json(
         {
-          error:
-            'Invalid request payload. `personalityType` and `interactionState` with litigationStage, argumentQuality, timeElapsedSeconds, and proceduralEntropy are required.',
+          error: 'Invalid request payload. `personalityType` and a valid `interactionState` are required.',
         },
         { status: 400 }
       );

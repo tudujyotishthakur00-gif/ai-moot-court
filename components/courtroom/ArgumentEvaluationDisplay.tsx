@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { BarChart } from 'lucide-react';
 import { Gauge } from '@components/ui/Gauge';
-import type { ArgumentEvaluationMetrics } from '@/lib/argument-evaluation/types';
+import type { ArgumentEvaluationMetrics } from '../../lib/argument-evaluation/types';
 
 export const ArgumentEvaluationDisplay = ({ metrics }: { metrics: ArgumentEvaluationMetrics | null }) => {
   if (!metrics) {
@@ -27,6 +27,9 @@ export const ArgumentEvaluationDisplay = ({ metrics }: { metrics: ArgumentEvalua
         <Gauge label="Structure" value={metrics.structuralCoherence} color="bg-indigo-500" />
         <Gauge label="Precedent Link" value={metrics.precedentEntanglement} color="bg-fuchsia-500" />
         <Gauge label="Constitutional Depth" value={metrics.constitutionalDepth} color="bg-amber-500" />
+        <Gauge label="Neutral Tone" value={metrics.emotionalTone} color="bg-slate-500" />
+        <Gauge label="Respectful Language" value={metrics.respectfulLanguage} color="bg-teal-500" />
+        <Gauge label="Conciseness" value={metrics.conciseness} color="bg-rose-500" />
       </div>
     </motion.div>
   );

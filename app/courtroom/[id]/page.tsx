@@ -26,6 +26,11 @@ import { JudgePanel } from '@components/courtroom/JudgePanel';
 import { TranscriptPanel } from '@components/courtroom/TranscriptPanel';
 import { ScoreCard } from '@components/ui/ScoreCard';
 import { Timer } from '@components/ui/Timer';
+import { ArgumentEvaluationDisplay } from '@components/courtroom/ArgumentEvaluationDisplay';
+import { JudicialFeedbackDashboard } from '@components/courtroom/JudicialFeedbackDashboard';
+import type { ArgumentEvaluationMetrics } from '../../../lib/argument-evaluation/types';
+import type { JudicialBehavior } from '../../../lib/judicial-personality/types';
+import type { JudicialObservation } from '../../../types';
 
 export default function CourtroomPage() {
   const params = useParams();
@@ -57,6 +62,12 @@ export default function CourtroomPage() {
   const addContradictions = useMootStore((state) => state.addContradictions);
   const voiceEnabled = useMootStore((state) => state.voiceEnabled);
   const setVoiceEnabled = useMootStore((state) => state.setVoiceEnabled);
+  const argumentEvaluation = useMootStore((state) => state.currentArgumentEvaluation);
+  const setArgumentEvaluation = useMootStore((state) => state.setArgumentEvaluation);
+  const judicialBehavior = useMootStore((state) => state.currentJudicialBehavior);
+  const setJudicialBehavior = useMootStore((state) => state.setJudicialBehavior);
+  const addPastSession = useMootStore((state) => state.addPastSession);
+  const resetCurrentSession = useMootStore((state) => state.resetCurrentSession);
   const _hydrated = useMootStore((state) => state._hydrated);
 
   // Judge voice hook
@@ -120,6 +131,7 @@ export default function CourtroomPage() {
   // Initialize
   useEffect(() => {
     if (!moot || !_hydrated) return;
+    resetCurrentSession();
     if (selectedMootId !== moot.id) {
       setSelectedMoot(moot.id);
     }
@@ -132,7 +144,7 @@ export default function CourtroomPage() {
     if (!currentJudgeId) {
       setCurrentJudgeId('CHIEF_JUSTICE');
     }
-  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total, _hydrated, currentJudgeId, setCurrentJudgeId]);
+  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total, _hydrated, currentJudgeId, setCurrentJudgeId, resetCurrentSession]);
 
   useEffect(() => {
     toast.info('Courtroom is live. Prepare your argument for the bench.');
@@ -215,10 +227,40 @@ export default function CourtroomPage() {
       addTranscriptEntry(studentEntry);
       setInput('');
 
+      // --- Refined Feedback Workflow ---
+      // 1. Evaluate the argument first.
+      const evalResponse = await fetch('/api/argument/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ argumentText: studentArgument }),
+      });
+      const metrics: ArgumentEvaluationMetrics | null = evalResponse.ok ? await evalResponse.json() : null;
+      setArgumentEvaluation(metrics);
+
       // Rotate to next judge
       const nextJudgeId = rotateJudge(currentJudgeId as JudgeSideType | null);
       const nextJudgeName = getJudgeNameFromId(nextJudgeId);
       setCurrentJudgeId(nextJudgeId);
+
+      // 2. Get the judge's reaction based on the evaluation metrics.
+      const observeResponse = await fetch('/api/judge/observe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          personalityType: nextJudgeId,
+          interactionState: {
+            litigationStage: 'ARGUMENTS',
+            argumentMetrics: metrics, // Pass detailed metrics
+            timeElapsedSeconds: timerSeconds,
+            proceduralEntropy: 0.5, // This could be dynamic in the future
+          },
+        }),
+      });
+      if (observeResponse.ok) {
+        const observation: JudicialObservation = await observeResponse.json();
+        setJudicialBehavior(observation.behavioralState);
+      }
+      // --- End of Feedback Workflow ---
 
       // Start streaming
       await streaming.startStream(studentArgument, nextJudgeId, nextJudgeName);
@@ -327,6 +369,20 @@ export default function CourtroomPage() {
     return null;
   }
 
+  const handleExit = () => {
+    if (moot && judicialBehavior && argumentEvaluation) {
+      addPastSession({
+        id: `session-${Date.now()}`,
+        caseTitle: moot.title,
+        date: new Date().toISOString(),
+        behavior: judicialBehavior,
+        metrics: argumentEvaluation,
+      });
+    }
+    resetCurrentSession();
+    router.push('/analytics');
+  };
+
   return (
     <main className="grid gap-10 py-8 text-white">
       <TopNavbar
@@ -344,7 +400,7 @@ export default function CourtroomPage() {
             >
               {voiceEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
             </button>
-            <Button variant="secondary" onClick={() => router.push('/results/' + moot.id)}>
+            <Button variant="secondary" onClick={handleExit}>
               Exit
             </Button>
           </div>
@@ -502,6 +558,10 @@ export default function CourtroomPage() {
             <ScoreCard title="Structure" value={score.structure} max={20} />
             <ScoreCard title="Precedent" value={score.precedent} max={25} />
             <ScoreCard title="Presence" value={score.presence} max={25} />
+
+            {/* Realtime Feedback Dashboards */}
+            <ArgumentEvaluationDisplay metrics={argumentEvaluation} />
+            <JudicialFeedbackDashboard behavior={judicialBehavior} />
           </div>
 
           {/* Session Info */}
