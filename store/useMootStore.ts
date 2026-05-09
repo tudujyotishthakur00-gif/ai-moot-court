@@ -116,11 +116,7 @@ export const useMootStore = create<MootState & { setJudicialBehavior: (b: Judici
     }),
     {
       name: 'moot-store-storage',
-      onRehydrateStorage: () => (state) => {
-        if (state) {
-          state.setHydrated(true);
-        }
-      },
+      skipHydration: true,
     }
   )
 );

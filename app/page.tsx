@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { BarChart, FileQuestion } from 'lucide-react';
 import { Button } from '@components/ui/Button';
 import { Card } from '@components/ui/Card';
@@ -11,9 +12,13 @@ export default function AnalyticsPage() {
   const pastSessions = useMootStore((state) => state.pastSessions);
   const clearPastSessions = useMootStore((state) => state.clearPastSessions);
 
-  const _hydrated = useMootStore((state) => state._hydrated);
+  const [isMounted, setIsMounted] = useState(false);
 
-  if (!_hydrated) {
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  if (!isMounted) {
     return <main className="relative grid gap-16 py-10 text-white min-h-screen"><p className="text-center mt-20 text-white/60">Loading analytics...</p></main>;
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, CircleDot, Mic, StopCircle, Volume2, VolumeX } from 'lucide-react';
@@ -30,7 +30,7 @@ import { ArgumentEvaluationDisplay } from '@components/courtroom/ArgumentEvaluat
 import { JudicialFeedbackDashboard } from '@components/courtroom/JudicialFeedbackDashboard';
 import type { ArgumentEvaluationMetrics } from '../../../lib/argument-evaluation/types';
 import type { JudicialBehavior } from '../../../lib/judicial-personality/types';
-import type { JudicialObservation, ObjectionType } from '../../../types';
+import type { JudicialObservation } from '../../../types';
 
 export default function CourtroomPage() {
   const params = useParams();
@@ -68,7 +68,9 @@ export default function CourtroomPage() {
   const setJudicialBehavior = useMootStore((state) => state.setJudicialBehavior);
   const addPastSession = useMootStore((state) => state.addPastSession);
   const resetCurrentSession = useMootStore((state) => state.resetCurrentSession);
-  const _hydrated = useMootStore((state) => state._hydrated);
+
+  const [isMounted, setIsMounted] = useState(false);
+  const initializationRef = useRef(false);
 
   // Judge voice hook
   const judgeVoice = useJudgeVoice();
@@ -130,7 +132,13 @@ export default function CourtroomPage() {
 
   // Initialize
   useEffect(() => {
-    if (!moot || !_hydrated) return;
+    useMootStore.persist.rehydrate();
+    useMootStore.getState().setHydrated(true);
+    setIsMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!moot || !isMounted) return;
     resetCurrentSession();
     if (selectedMootId !== moot.id) {
       setSelectedMoot(moot.id);
@@ -144,7 +152,7 @@ export default function CourtroomPage() {
     if (!currentJudgeId) {
       setCurrentJudgeId('CHIEF_JUSTICE');
     }
-  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total, _hydrated, currentJudgeId, setCurrentJudgeId, resetCurrentSession]);
+  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total, isMounted, currentJudgeId, setCurrentJudgeId, resetCurrentSession]);
 
   useEffect(() => {
     toast.info('Courtroom is live. Prepare your argument for the bench.');
@@ -232,17 +240,17 @@ export default function CourtroomPage() {
       let objectionRaised = false;
 
       if (objectionProbability < 0.3) { // 30% chance of objection
-        const objectionTypes: ObjectionType[] = [
+        const objectionTypes = [
           'RelevanceObjection',
           'MaintainabilityObjection', 
           'JurisdictionObjection',
           'FactualInsufficiencyObjection',
           'EvidentiaryChallenge'
-        ];
+        ] as const;
         
         const randomObjection = objectionTypes[Math.floor(Math.random() * objectionTypes.length)];
         
-        const objectionTexts: Record<ObjectionType, string> = {
+        const objectionTexts = {
           RelevanceObjection: 'That proposition was never pleaded.',
           MaintainabilityObjection: 'The petition itself may not be maintainable.',
           JurisdictionObjection: 'This court lacks jurisdiction over the subject matter.',
@@ -253,7 +261,7 @@ export default function CourtroomPage() {
         const opposingCounsel = selectedSide === 'Petitioner' ? 'Respondent Counsel' : 'Petitioner Counsel';
         
         const objectionEntry = {
-          speaker: opposingCounsel as 'Petitioner Counsel' | 'Respondent Counsel',
+          speaker: opposingCounsel,
           message: objectionTexts[randomObjection],
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         };
@@ -386,7 +394,7 @@ export default function CourtroomPage() {
   }, [streaming, toast]);
 
   // Render states
-  if (!_hydrated) {
+  if (!isMounted) {
     return (
       <div className="py-24 text-center text-white">
         <p className="text-xl font-semibold">Loading courtroom...</p>
