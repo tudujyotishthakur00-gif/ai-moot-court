@@ -1,0 +1,104 @@
+/**
+ * @file Defines the types for the Quantum-Enhanced CourtFile Architecture.
+ */
+
+import { LitigationStage } from '@lib/litigation';
+
+/** A generic document stored in the court file. */
+interface CourtFileDocument {
+  id: string;
+  caseId: string;
+  title: string;
+  filedBy: 'Petitioner' | 'Respondent' | 'Court';
+  timestamp: Date;
+  /** A simulated semantic vector for future pgvector integration. */
+  semanticVector: number[];
+}
+
+export interface Pleading extends CourtFileDocument {
+  type: 'Plaint' | 'Written Statement' | 'Rejoinder' | 'Interlocutory Application';
+  content: string;
+}
+
+export interface Evidence extends CourtFileDocument {
+  type: 'Witness Testimony' | 'Documentary' | 'Affidavit';
+  content: string;
+  exhibitNumber?: string;
+}
+
+export interface CourtOrder extends CourtFileDocument {
+  type: 'Interim Order' | 'Final Order' | 'Decree';
+  issuedBy: string; // Judge's name
+  content: string;
+}
+
+export interface Exhibit extends CourtFileDocument {
+  exhibitNumber: string;
+  description: string;
+  referencedIn: string[]; // IDs of Evidence or Pleadings
+}
+
+export interface Hearing {
+  id: string;
+  caseId: string;
+  stage: LitigationStage;
+  date: Date;
+  summary: string;
+  transcriptId: string; // Link to a full transcript
+}
+
+export interface Objection {
+  id: string;
+  caseId: string;
+  raisedDuringStage: LitigationStage;
+  raisedBy: 'Petitioner' | 'Respondent';
+  objection: string;
+  ruling: 'Sustained' | 'Overruled' | 'Pending';
+}
+
+export interface ExecutionRecord {
+  id: string;
+  caseId: string;
+  decreeId: string;
+  status: 'Pending' | 'Partially Executed' | 'Fully Executed';
+  summary: string;
+}
+
+/**
+ * Represents a node in a tree of possible future procedural states.
+ * This is a core part of the "Parallel Procedural Possibility Trees".
+ */
+export interface ProceduralPossibilityNode {
+  stage: LitigationStage;
+  probability: number;
+  description: string;
+  children: ProceduralPossibilityNode[];
+}
+
+/**
+ * The quantum-inspired state of the entire case, derived from its filings.
+ */
+export interface QuantumProceduralState {
+  /** A map representing the "entanglement" between documents. Key is doc ID, value is a map of entangled doc IDs to a correlation score. */
+  contextEntanglementGraph: Map<string, Map<string, number>>;
+  /** The root node of the predicted future procedural paths. */
+  proceduralPossibilityTree: ProceduralPossibilityNode;
+  /** A multi-dimensional mapping of the case's relationship to other cases (simulated). */
+  caseRelationshipVector: Record<string, number>;
+}
+
+/**
+ * The main CourtFile, representing the complete record of a litigation case.
+ */
+export interface CourtFile {
+  caseId: string;
+  pleadings: Pleading[];
+  evidence: Evidence[];
+  orders: CourtOrder[];
+  exhibits: Exhibit[];
+  hearings: Hearing[];
+  objections: Objection[];
+  proceduralHistory: LitigationStage[];
+  executionRecords: ExecutionRecord[];
+  quantumState: QuantumProceduralState;
+}

@@ -2,7 +2,7 @@
 
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { getAllMoots } from '@services/mootService';
+import { getAllMoots } from '@lib/moots/getMootDetails';
 import { MootCard } from '@components/ui/MootCard';
 import { Card } from '@components/ui/Card';
 import { Button } from '@components/ui/Button';

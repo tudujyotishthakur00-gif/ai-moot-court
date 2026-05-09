@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { ScrutinyObjection } from '@lib/registry-scrutiny';
+import { simulateParallelOutcomes } from '@lib/refiling-workflow/engine';
+
+interface PredictRequestBody {
+  defects: ScrutinyObjection[];
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  try {
+    const body: PredictRequestBody = await request.json();
+    const { defects } = body;
+
+    if (!defects || !Array.isArray(defects)) {
+      return NextResponse.json(
+        { error: 'Invalid request payload. `defects` array is required.' },
+        { status: 400 }
+      );
+    }
+
+    // This is the complex computation now running on the server (cloud environment)
+    const outcomes = simulateParallelOutcomes(defects);
+
+    return NextResponse.json(outcomes, { status: 200 });
+  } catch (error) {
+    console.error('Refiling prediction API error:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error during prediction.';
+    return NextResponse.json(
+      { error: 'Failed to predict refiling outcomes', details: message },
+      { status: 500 }
+    );
+  }
+}

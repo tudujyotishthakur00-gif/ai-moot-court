@@ -1,4 +1,6 @@
 import { ScoreState, TranscriptEntry, MootSide } from '@types';
+import { evaluateQuantumBackend } from '@lib/quantum/quantumClient';
+import { evaluateWithQuantumArchitecture } from '@lib/quantum/quantumEngine';
 
 const judgeResponses: string[] = [
   'The bench acknowledges the argument but seeks a sharper link to precedent.',
@@ -39,16 +41,23 @@ export function getInitialScore(): ScoreState {
   };
 }
 
-export function updateMockScore(score: ScoreState, argument?: string): ScoreState {
-  // Contextual scoring based on argument length and complexity
-  const argLength = argument?.length ?? 100;
-  const baseMultiplier = Math.min(argLength / 50, 1.2);
+export function updateMockScore(
+  score: ScoreState,
+  argument: string = '',
+  transcriptLength: number = 0,
+  judgeId?: string
+): ScoreState {
+  const metrics = evaluateWithQuantumArchitecture({
+    argument,
+    transcriptLength,
+    judgeId,
+  });
 
   const delta = {
-    clarity: Math.floor(Math.random() * 3 * baseMultiplier),
-    structure: Math.floor(Math.random() * 3 * (0.8 + Math.random() * 0.4)),
-    precedent: Math.floor(Math.random() * 2 * baseMultiplier),
-    presence: Math.floor(Math.random() * 3 * (0.9 + Math.random() * 0.2)),
+    clarity: Math.floor(2 * metrics.clarityBoost + Math.random() * 2),
+    structure: Math.floor(2 * metrics.structureBoost + Math.random() * 2),
+    precedent: Math.floor(1.5 * metrics.precedentBoost + Math.random() * 1.5),
+    presence: Math.floor(2 * metrics.presenceBoost + Math.random() * 1.5),
   };
 
   const next: ScoreState = {
@@ -61,6 +70,43 @@ export function updateMockScore(score: ScoreState, argument?: string): ScoreStat
 
   next.total = next.clarity + next.structure + next.precedent + next.presence;
   return next;
+}
+
+export async function updateQuantumScore(
+  score: ScoreState,
+  argument: string = '',
+  transcriptLength: number = 0,
+  judgeId?: string
+): Promise<ScoreState> {
+  try {
+    const response = await evaluateQuantumBackend({
+      argument,
+      transcriptLength,
+      judgeId,
+    });
+
+    const metrics = response.metrics;
+    const delta = {
+      clarity: Math.floor(2 * metrics.clarityBoost + Math.random() * 2),
+      structure: Math.floor(2 * metrics.structureBoost + Math.random() * 2),
+      precedent: Math.floor(1.5 * metrics.precedentBoost + Math.random() * 1.5),
+      presence: Math.floor(2 * metrics.presenceBoost + Math.random() * 1.5),
+    };
+
+    const next: ScoreState = {
+      clarity: Math.min(20, score.clarity + delta.clarity),
+      structure: Math.min(20, score.structure + delta.structure),
+      precedent: Math.min(25, score.precedent + delta.precedent),
+      presence: Math.min(25, score.presence + delta.presence),
+      total: 0,
+    };
+
+    next.total = next.clarity + next.structure + next.precedent + next.presence;
+    return next;
+  } catch (error) {
+    console.warn('Quantum scoring failed, falling back to the local scorer.', error);
+    return updateMockScore(score, argument, transcriptLength, judgeId);
+  }
 }
 
 export function getMockEvaluation(): { strengths: string[]; weaknesses: string[]; categoryBreakdown: Record<string, number> } {

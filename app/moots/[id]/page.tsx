@@ -2,12 +2,12 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
-import { getMootById } from '@services/mootService';
+import { getMootDetails } from '@lib/moots/getMootDetails';
 import { useMootStore } from '@store/useMootStore';
 import { Card } from '@components/ui/Card';
 import { Button } from '@components/ui/Button';
 import { TopNavbar } from '@components/ui/TopNavbar';
-import type { MootProblem } from '@types';
+import type { MootDefinition } from '@lib/moots/types';
 
 export default function MootSelectionPage() {
   const params = useParams();
@@ -16,7 +16,7 @@ export default function MootSelectionPage() {
   const setSelectedMoot = useMootStore((state) => state.setSelectedMoot);
   const setSelectedSide = useMootStore((state) => state.setSelectedSide);
 
-  const moot = useMemo<MootProblem | undefined>(() => getMootById(id), [id]);
+  const moot = useMemo<MootDefinition | undefined>(() => getMootDetails(id), [id]);
 
   if (!moot) {
     return (

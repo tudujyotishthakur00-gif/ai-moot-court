@@ -29,7 +29,7 @@ export function StreamingTranscript({
   const [isTyping, setIsTyping] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [partialContent, setPartialContent] = useState('');
-  const textRef = useRef<HTMLSpanElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const lastProcessedRef = useRef<{ eventId: string } | null>(null);
 
   // Deduplicate events using unique event ID
@@ -113,14 +113,17 @@ export function StreamingTranscript({
       setHasError(true);
       setIsTyping(false);
     }
-  }, [streamingResponse, onComplete, currentJudge, displayedText]);
+  }, [streamingResponse]);
 
   // Auto-scroll to bottom
   useEffect(() => {
-    if (textRef.current) {
-      textRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }
-  }, [displayedText]);
+    if (!containerRef.current) return;
+    const container = containerRef.current;
+    const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+
+    if (!nearBottom && !isTyping) return;
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  }, [displayedText, isTyping]);
 
   // Show combined error from props or streaming response
   const errorMessage = error || (streamingResponse?.type === 'error' ? streamingResponse.message || streamingResponse.error : null);
@@ -170,8 +173,8 @@ export function StreamingTranscript({
           <span className="text-xs">{showError ? 'Interrupted' : 'Live'}</span>
         </div>
 
-        <div className="text-sm leading-6 text-white/80 max-h-48 overflow-y-auto">
-          <span ref={textRef}>
+        <div ref={containerRef} className="text-sm leading-6 text-white/80 max-h-48 overflow-y-auto">
+          <span>
             {displayedText}
             {isTyping && (
               <span className="inline-block w-1 h-4 bg-court-gold animate-pulse ml-1"></span>

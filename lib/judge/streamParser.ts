@@ -4,6 +4,7 @@
  */
 
 import { StreamEvent, StreamEventType, STREAMING_ERROR_CODES } from './types';
+import { isValidJudgeId } from './promptBuilder';
 
 export class StreamParseError extends Error {
   constructor(
@@ -214,13 +215,16 @@ export class StreamParser {
   ): StreamEvent | null {
     try {
       switch (type) {
-        case 'start':
+        case 'start': {
+          const rawJudgeId = (data.judgeId as string) || (data.judge_id as string);
+          const judgeId = isValidJudgeId(rawJudgeId) ? rawJudgeId : 'CHIEF_JUSTICE';
           return {
             ...baseEvent,
             type: 'start',
-            judgeId: (data.judgeId as string) || (data.judge_id as string) || 'CHIEF_JUSTICE',
+            judgeId,
             judgeName: (data.judgeName as string) || (data.judge as string) || 'Judge',
           };
+        }
 
         case 'chunk': {
           const content = (data.content as string) || '';

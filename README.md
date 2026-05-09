@@ -11,6 +11,8 @@ A web-based mock courtroom experience for Indian law students built with Next.js
 - Mock courtroom transcript and score flow
 - Responsive layout and reusable component system
 - Zustand application state for selection, transcript, timer, and score
+- Quantum-inspired computation architecture for faster scoring and evaluation
+- Dedicated `/api/quantum/evaluate` route with a mock quantum executor for scoring
 
 ## Getting Started
 

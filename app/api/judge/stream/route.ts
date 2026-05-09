@@ -6,22 +6,22 @@ import { TranscriptEntry } from '@types';
 // Mock streaming responses for development
 const mockStreamingResponses: Record<string, string[]> = {
   CHIEF_JUSTICE: [
-    "Learned counsel, while I appreciate your argument on the classification doctrine...",
-    "could you elaborate on how the fixed shop requirement satisfies the rational nexus test under Shayara Bano?",
+    "Learned counsel, while I appreciate your argument on the classification doctrine, could you elaborate on how the fixed shop requirement satisfies the rational nexus test under Shayara Bano?",
     "The bench finds your point on substantive equality intriguing. However, does the respondent not have legitimate regulatory concerns regarding informal sector compliance with safety standards?",
-    "Proceed with caution on the Article 14 violation claim. You must distinguish this from our holding in Anwar Ali Sarkar regarding administrative necessity."
+    "Proceed with caution on the Article 14 violation claim. You must distinguish this from our holding in Anwar Ali Sarkar regarding administrative necessity.",
+    "I am troubled by the breadth of your interpretation. How do you reconcile this with the principles of constitutional federalism established in the S.R. Bommai case?"
   ],
   JUSTICE_RAO: [
-    "That argument contradicts your earlier submission on the right to livelihood precedent...",
-    "In Olga Tellis, we held that even reasonable restrictions must be narrowly tailored. How do you reconcile that?",
-    "Your counsel seems to ignore the economic burden analysis from Indira Sawhney...",
-    "The differential treatment here directly impacts market access. Can you address proportionality more directly?"
+    "That argument contradicts your earlier submission on the right to livelihood precedent. How do you reconcile these positions?",
+    "In Olga Tellis, we held that even reasonable restrictions must be narrowly tailored. How do you apply that strict scrutiny here?",
+    "Your counsel seems to ignore the economic burden analysis from Indira Sawhney. Are you suggesting that case is distinguishable or overruled?",
+    "The differential treatment here directly impacts market access. Can you address proportionality more directly under the balancing test in Puttaswamy?"
   ],
   JUSTICE_SEN: [
-    "I am concerned about the practical impact on the poorest vendors...",
-    "Mobile selling is often the only livelihood option for marginal workers. Does the state provide any alternative livelihood support?",
-    "The proportionality analysis requires balancing individual rights against collective welfare...",
-    "Here, the fixed shop requirement creates barriers to market entry. Is that burden truly necessary?"
+    "I am concerned about the practical impact on the poorest vendors. Has the state provided any alternative livelihood support mechanisms?",
+    "Mobile selling is often the only livelihood option for marginal workers. Does the state have evidence that the fixed shop requirement is minimally restrictive?",
+    "The proportionality analysis requires balancing individual rights against collective welfare. Here, the fixed shop requirement creates barriers to market entry. Is that burden truly necessary?",
+    "You mention regulatory concerns, but what less restrictive means could achieve the same objective without excluding informal traders entirely?"
   ],
 };
 
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                 contents: [{ role: 'user', parts: [{ text: prompt }] }],
                 generationConfig: {
                   temperature: 0.7,
-                  maxOutputTokens: 400,
+                  maxOutputTokens: 3000,
                 }
               });
 

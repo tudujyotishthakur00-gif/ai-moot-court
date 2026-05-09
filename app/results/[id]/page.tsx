@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { getMootById } from '@services/mootService';
+import { getMootDetails } from '@lib/moots/getMootDetails';
 import { useMootStore } from '@store/useMootStore';
 import { getMockEvaluation } from '@lib/mocks';
 import { Button } from '@components/ui/Button';
@@ -19,7 +19,7 @@ export default function ResultsPage() {
   const transcript = useMootStore((state) => state.transcript);
   const resetCourtroom = useMootStore((state) => state.resetCourtroom);
 
-  const moot = useMemo(() => (id ? getMootById(id) : undefined), [id]);
+  const moot = useMemo(() => (id ? getMootDetails(id) : undefined), [id]);
   const evaluation = getMockEvaluation();
 
   if (!moot) {

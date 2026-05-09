@@ -107,7 +107,7 @@ export default function SettingsPage() {
             <h2 className="text-2xl font-semibold text-white">What’s next</h2>
           </div>
           <ul className="space-y-3 text-white/75">
-            <li className="rounded-3xl border border-white/10 bg-black/30 p-4">AI-powered judge scoring and rationale.</li>
+            <li className="rounded-3xl border border-white/10 bg-black/30 p-4">Quantum-inspired scoring architecture for rapid argument evaluation.</li>
             <li className="rounded-3xl border border-white/10 bg-black/30 p-4">Multi-round oral argument sessions with live feedback.</li>
             <li className="rounded-3xl border border-white/10 bg-black/30 p-4">Personal performance dashboard and analytics.</li>
             <li className="rounded-3xl border border-white/10 bg-black/30 p-4">Custom moot creation with peer review workflow.</li>

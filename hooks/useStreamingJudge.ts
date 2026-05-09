@@ -6,12 +6,12 @@
 
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   StreamingState,
   StreamingContext,
   StreamEvent,
-  JudgePersonaId,
+  JudgePersonaId, JudgePersona,
   STREAMING_ERROR_CODES,
 } from '@lib/judge/types';
 
@@ -19,7 +19,7 @@ export interface StreamingHookOptions {
   mootTitle: string;
   selectedSide: 'Petitioner' | 'Respondent';
   judgeId: JudgePersonaId;
-  judgeName: string;
+  judgeName: string; // This should be JudgePersona.name
   transcript: any[];
 }
 
@@ -33,7 +33,7 @@ export interface StreamingHookResult {
   events: StreamEvent[];
 
   // Actions
-  startStream: (studentArgument: string) => Promise<void>;
+  startStream: (studentArgument: string, judgeId?: JudgePersonaId, judgeName?: string) => Promise<void>;
   abortStream: () => void;
   retryStream: () => Promise<void>;
   resetStream: () => void;
@@ -60,6 +60,7 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
   // Refs to avoid closure issues
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastArgumentRef = useRef<string | null>(null);
+  const lastJudgeRef = useRef<{ id: JudgePersonaId; name: string } | null>(null);
   const chunkCountRef = useRef(0);
 
   const MAX_RETRIES = 3;
@@ -83,7 +84,7 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
    * Start streaming a new judge response
    */
   const startStream = useCallback(
-    async (studentArgument: string) => {
+    async (studentArgument: string, overrideJudgeId?: JudgePersonaId, overrideJudgeName?: string) => {
       try {
         // Validation
         if (!studentArgument.trim()) {
@@ -96,6 +97,13 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
           setError(`Cannot start stream while in ${state} state`);
           return;
         }
+
+        // Use override judge or default from options
+        const activeJudgeId = overrideJudgeId || options.judgeId;
+        const activeJudgeName = overrideJudgeName || options.judgeName;
+
+        // Store for retry
+        lastJudgeRef.current = { id: activeJudgeId, name: activeJudgeName };
 
         // Reset state
         setError(null);
@@ -115,8 +123,9 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
           signal: abortControllerRef.current.signal,
           body: JSON.stringify({
             studentArgument,
-            judgeId: options.judgeId,
-            judgeName: options.judgeName,
+            judgeId: activeJudgeId,
+            judgeName: activeJudgeName,
+            judgeSide: activeJudgeId, // Add judgeSide for compatibility
             mootTitle: options.mootTitle,
             selectedSide: options.selectedSide,
             transcript: options.transcript,
@@ -240,7 +249,7 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
       return;
     }
 
-    if (!lastArgumentRef.current) {
+    if (!lastArgumentRef.current || !lastJudgeRef.current) {
       setError('No previous argument to retry');
       return;
     }
@@ -254,7 +263,7 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
       const delay = Math.pow(2, retryCount) * 1000;
       await new Promise((resolve) => setTimeout(resolve, delay));
 
-      await startStream(lastArgumentRef.current);
+      await startStream(lastArgumentRef.current, lastJudgeRef.current.id, lastJudgeRef.current.name);
     } finally {
       setIsRetrying(false);
     }
@@ -282,11 +291,12 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
     setRetryCount(0);
     chunkCountRef.current = 0;
     lastArgumentRef.current = null;
+    lastJudgeRef.current = null;
     abortControllerRef.current = null;
   }, []);
 
   // Cleanup on unmount
-  React.useEffect(() => {
+  useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
         try {

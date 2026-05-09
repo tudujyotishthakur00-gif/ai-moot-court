@@ -4,12 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { ArrowRight, CircleDot } from 'lucide-react';
-import { getMootById } from '@services/mootService';
+import { getMootDetails } from '@lib/moots/getMootDetails';
+import { LitigationStage } from '@lib/litigation';
+import { PermissionResolver, LitigationRole, ProceduralAction } from '@lib/quantum-rbac';
+import { QuantumCourtFile } from '@lib/court-file';
+import { CourtFileVisualizer } from '@components/court-file';
 import { useMootStore } from '@store/useMootStore';
 import { useTimer } from '@hooks/useTimer';
 import { useStreamingJudge } from '@hooks/useStreamingJudge';
-import { createStudentEntry, getInitialScore, updateMockScore } from '@lib/mocks';
-import { rotateJudge } from '@lib/judgeClient';
+import { createStudentEntry, getInitialScore, updateQuantumScore } from '@lib/mocks';
+import { rotateJudge, getJudgeNameFromId } from '@lib/judgeClient';
 import type { JudgeSideType } from '@lib/judgeClient';
 import { StreamingTranscript } from '@components/courtroom/StreamingTranscript';
 import { useToast } from '@design-system/Toast';
@@ -27,6 +31,7 @@ export default function CourtroomPage() {
   const router = useRouter();
   const [input, setInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [argumentSeconds, setArgumentSeconds] = useState(0);
   const { toast } = useToast();
 
   // Zustand store
@@ -44,7 +49,38 @@ export default function CourtroomPage() {
   const setCurrentJudgeId = useMootStore((state) => state.setCurrentJudgeId);
   const _hydrated = useMootStore((state) => state._hydrated);
 
-  const moot = useMemo(() => (id ? getMootById(id) : undefined), [id]);
+  const moot = useMemo(() => (id ? getMootDetails(id) : undefined), [id]);
+
+  const courtFile = useMemo(() => {
+    if (!id || !moot) return null;
+
+    const file = new QuantumCourtFile(id);
+
+    // Add some mock data for visualization
+    file.addPleading({
+      caseId: id,
+      title: 'Plaint/Petition',
+      filedBy: 'Petitioner',
+      timestamp: new Date('2024-01-10'),
+      type: 'Plaint',
+      content: moot.facts[0] || 'The petitioner alleges a violation of constitutional rights based on the provided facts.',
+    });
+
+    file.addPleading({
+      caseId: id,
+      title: 'Written Statement',
+      filedBy: 'Respondent',
+      timestamp: new Date('2024-02-15'),
+      type: 'Written Statement',
+      content: 'The respondent denies any violation and asserts the state action was lawful and necessary.',
+    });
+
+    file.advanceStage(LitigationStage.PLEADINGS);
+    file.advanceStage(LitigationStage.ISSUES);
+    file.advanceStage(LitigationStage.ARGUMENTS);
+
+    return file;
+  }, [id, moot]);
 
   // Streaming state machine
   const streaming = useStreamingJudge(
@@ -95,6 +131,41 @@ export default function CourtroomPage() {
 
   useTimer(handleTick, true);
 
+  // Argument Timer
+  useEffect(() => {
+    let interval: NodeJS.Timeout | undefined;
+    // Only run the timer when the user is expected to be typing
+    if (!streaming.isActive) {
+      interval = setInterval(() => {
+        setArgumentSeconds((prev) => prev + 1);
+      }, 1000);
+    } else {
+      setArgumentSeconds(0);
+    }
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [streaming.isActive]);
+  /**
+   * Quantum RBAC Permission Handling
+   */
+  const userRole = useMemo(
+    () => (selectedSide === 'Petitioner' ? LitigationRole.PLAINTIFF_COUNSEL : LitigationRole.DEFENDANT_COUNSEL),
+    [selectedSide]
+  );
+
+  const permissionResolver = useMemo(
+    // This page operates within the ARGUMENTS stage of litigation.
+    () => new PermissionResolver(LitigationStage.ARGUMENTS),
+    []
+  );
+
+  const canPresentArgument = useMemo(
+    () => permissionResolver.check(userRole, ProceduralAction.PRESENT_ARGUMENT),
+    [permissionResolver, userRole]
+  );
+
   /**
    * Handle form submission and start streaming
    */
@@ -103,6 +174,7 @@ export default function CourtroomPage() {
 
     setIsSubmitting(true);
     const studentArgument = input.trim();
+    setArgumentSeconds(0); // Reset argument timer on submit
 
     try {
       // Add student entry to transcript
@@ -112,10 +184,11 @@ export default function CourtroomPage() {
 
       // Rotate to next judge
       const nextJudgeId = rotateJudge(currentJudgeId as JudgeSideType | null);
+      const nextJudgeName = getJudgeNameFromId(nextJudgeId);
       setCurrentJudgeId(nextJudgeId);
 
       // Start streaming
-      await streaming.startStream(studentArgument);
+      await streaming.startStream(studentArgument, nextJudgeId, nextJudgeName);
     } catch (error) {
       console.error('Error submitting argument:', error);
       toast.error('Failed to process argument. Please try again.');
@@ -128,19 +201,32 @@ export default function CourtroomPage() {
    * Handle stream completion
    */
   const handleStreamComplete = useCallback(
-    (fullResponse: string, judge: string) => {
+    async (fullResponse: string, judge: string) => {
+      setArgumentSeconds(0); // Reset argument timer when judge finishes
       const judgeEntry = {
         speaker: 'Judge' as const,
         message: fullResponse,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         judgeName: judge,
-        judgeId: currentJudgeId,
+        judgeId: currentJudgeId || undefined,
       };
       addTranscriptEntry(judgeEntry);
-      setScore(updateMockScore(score));
+
+      try {
+        const updatedScore = await updateQuantumScore(
+          score,
+          fullResponse,
+          transcript.length,
+          currentJudgeId ?? undefined
+        );
+        setScore(updatedScore);
+      } catch (error) {
+        console.error('Quantum scoring error:', error);
+      }
+
       toast.success(`${judge}: Response recorded.`);
     },
-    [addTranscriptEntry, setScore, score, currentJudgeId, toast]
+    [addTranscriptEntry, currentJudgeId, score, setScore, toast, transcript.length]
   );
 
   /**
@@ -193,7 +279,12 @@ export default function CourtroomPage() {
         }
       />
 
-      <div className="grid gap-8 xl:grid-cols-[0.92fr_1.1fr]">
+      {/* Centered timer for high visibility */}
+      <div className="flex justify-center -my-4">
+        <Timer seconds={timerSeconds} />
+      </div>
+
+      <div className="grid gap-8 xl:grid-cols-[4fr_1fr]">
         <div className="space-y-8">
           {/* Moot Context */}
           <motion.div
@@ -246,18 +337,41 @@ export default function CourtroomPage() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <Button
                     onClick={handleSubmit}
-                    disabled={isSubmitting || !input.trim() || streaming.isActive}
+                    disabled={isSubmitting || !input.trim() || streaming.isActive || !canPresentArgument.isAllowed}
+                    style={{ opacity: canPresentArgument.isAllowed ? 1 : 0.5, transition: 'opacity 300ms' }}
+                    title={!canPresentArgument.isAllowed ? 'Permission to present arguments is not available at this stage.' : 'Submit your argument'}
                   >
                     {isSubmitting ? 'Presenting...' : 'Submit Argument'}
                   </Button>
-                  <div className="flex items-center gap-3 text-sm text-white/70">
-                    <ArrowRight className="h-4 w-4" />
-                    {streaming.isActive ? 'Judge responding...' : 'Judges will rotate and respond.'}
+                  <div className="flex items-center gap-3">
+                    {!streaming.isActive && (
+                      <Timer
+                        seconds={argumentSeconds}
+                        label="Argument Time"
+                        warningThreshold={120}
+                        size="sm"
+                      />
+                    )}
+                    <div className="flex items-center gap-2 text-sm text-white/70">
+                      <ArrowRight className="h-4 w-4" />
+                      <span>{streaming.isActive ? 'Judge responding...' : 'Judges will rotate.'}</span>
+                    </div>
                   </div>
                 </div>
               </div>
             </Card>
           </div>
+
+          {/* Court File Visualizer */}
+          {courtFile && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: 'easeOut', delay: 0.2 }}
+            >
+              <CourtFileVisualizer courtFile={courtFile.getFileState()} />
+            </motion.div>
+          )}
 
           {/* Transcript */}
           <TranscriptPanel items={transcript} />
@@ -265,7 +379,7 @@ export default function CourtroomPage() {
           {/* Streaming Response */}
           <StreamingTranscript
             isStreaming={streaming.isActive}
-            streamingResponse={streaming.contentBuffer ? { type: 'chunk', content: streaming.contentBuffer } as any : null}
+            streamingResponse={streaming.events[streaming.events.length - 1] || null}
             onComplete={handleStreamComplete}
             onAbort={handleAbortStream}
             onRetry={handleRetryStream}
@@ -284,9 +398,6 @@ export default function CourtroomPage() {
             <ScoreCard title="Precedent" value={score.precedent} max={25} />
             <ScoreCard title="Presence" value={score.presence} max={25} />
           </div>
-
-          {/* Timer */}
-          <Timer seconds={timerSeconds} />
 
           {/* Session Info */}
           <Card>

@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
-import type { MootProblem } from '@types';
+import type { MootDefinition } from '@lib/moots/types';
 
 interface MootCardProps {
-  moot: MootProblem;
+  moot: MootDefinition;
 }
 
 export function MootCard({ moot }: MootCardProps) {
