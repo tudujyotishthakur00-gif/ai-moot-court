@@ -205,6 +205,13 @@ export type JudicialObservationType =
   | 'ExpressionOfImpatience'
   | 'Affirmation';
 
+export type ObjectionType =
+  | 'RelevanceObjection'
+  | 'MaintainabilityObjection'
+  | 'JurisdictionObjection'
+  | 'FactualInsufficiencyObjection'
+  | 'EvidentiaryChallenge';
+
 export type ProceduralTendency = {
   tendency: string;
   probability: number;

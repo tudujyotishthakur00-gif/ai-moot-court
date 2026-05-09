@@ -11,6 +11,12 @@ export default function AnalyticsPage() {
   const pastSessions = useMootStore((state) => state.pastSessions);
   const clearPastSessions = useMootStore((state) => state.clearPastSessions);
 
+  const _hydrated = useMootStore((state) => state._hydrated);
+
+  if (!_hydrated) {
+    return <main className="relative grid gap-16 py-10 text-white min-h-screen"><p className="text-center mt-20 text-white/60">Loading analytics...</p></main>;
+  }
+
   const handleClearHistory = () => {
     if (window.confirm('Are you sure you want to clear all session history? This action cannot be undone.')) {
       clearPastSessions();

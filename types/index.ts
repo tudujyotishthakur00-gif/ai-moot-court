@@ -38,7 +38,7 @@ export interface MootProblem {
 }
 
 export interface TranscriptEntry {
-  speaker: 'Student' | 'Judge';
+  speaker: 'Student' | 'Judge' | 'Petitioner Counsel' | 'Respondent Counsel';
   message: string;
   timestamp: string;
   judgeName?: string;

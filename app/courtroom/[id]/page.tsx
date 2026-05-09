@@ -30,7 +30,7 @@ import { ArgumentEvaluationDisplay } from '@components/courtroom/ArgumentEvaluat
 import { JudicialFeedbackDashboard } from '@components/courtroom/JudicialFeedbackDashboard';
 import type { ArgumentEvaluationMetrics } from '../../../lib/argument-evaluation/types';
 import type { JudicialBehavior } from '../../../lib/judicial-personality/types';
-import type { JudicialObservation } from '../../../types';
+import type { JudicialObservation, ObjectionType } from '../../../types';
 
 export default function CourtroomPage() {
   const params = useParams();
@@ -227,6 +227,44 @@ export default function CourtroomPage() {
       addTranscriptEntry(studentEntry);
       setInput('');
 
+      // Check for objection from opposing counsel
+      const objectionProbability = Math.random();
+      let objectionRaised = false;
+
+      if (objectionProbability < 0.3) { // 30% chance of objection
+        const objectionTypes: ObjectionType[] = [
+          'RelevanceObjection',
+          'MaintainabilityObjection', 
+          'JurisdictionObjection',
+          'FactualInsufficiencyObjection',
+          'EvidentiaryChallenge'
+        ];
+        
+        const randomObjection = objectionTypes[Math.floor(Math.random() * objectionTypes.length)];
+        
+        const objectionTexts: Record<ObjectionType, string> = {
+          RelevanceObjection: 'That proposition was never pleaded.',
+          MaintainabilityObjection: 'The petition itself may not be maintainable.',
+          JurisdictionObjection: 'This court lacks jurisdiction over the subject matter.',
+          FactualInsufficiencyObjection: 'There is no factual foundation for that assertion.',
+          EvidentiaryChallenge: 'The evidence cited does not support the proposition advanced.'
+        };
+        
+        const opposingCounsel = selectedSide === 'Petitioner' ? 'Respondent Counsel' : 'Petitioner Counsel';
+        
+        const objectionEntry = {
+          speaker: opposingCounsel as 'Petitioner Counsel' | 'Respondent Counsel',
+          message: objectionTexts[randomObjection],
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        };
+        
+        addTranscriptEntry(objectionEntry);
+        objectionRaised = true;
+        
+        // Add a brief pause before judge response
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+
       // --- Refined Feedback Workflow ---
       // 1. Evaluate the argument first.
       const evalResponse = await fetch('/api/argument/evaluate', {
@@ -370,14 +408,22 @@ export default function CourtroomPage() {
   }
 
   const handleExit = () => {
-    if (moot && judicialBehavior && argumentEvaluation) {
+    if (moot && (judicialBehavior || argumentEvaluation)) {
       addPastSession({
         id: `session-${Date.now()}`,
         caseTitle: moot.title,
         date: new Date().toISOString(),
-        behavior: judicialBehavior,
-        metrics: argumentEvaluation,
+        behavior: judicialBehavior || {
+          proceduralFocus: 0.5, constitutionalFocus: 0.5, evidentiaryFocus: 0.5,
+          commercialFocus: 0.5, patience: 0.5, skepticism: 0.5, delaySensitivity: 0.5,
+          interventionRate: 0.5, ideologicalAlignment: 0, refereeTendency: 0.5
+        },
+        metrics: argumentEvaluation || {
+          clarity: 0, structuralCoherence: 0, precedentEntanglement: 0,
+          constitutionalDepth: 0, emotionalTone: 0, respectfulLanguage: 0, conciseness: 0
+        },
       });
+      toast.success('Session saved to Analytics.');
     }
     resetCurrentSession();
     router.push('/analytics');
