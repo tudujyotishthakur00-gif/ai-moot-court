@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { LayoutWrapper } from '@components/ui/LayoutWrapper';
-import { AnimatedBackground } from '@components/ui/AnimatedBackground';
+import  { AnimatedBackground }  from '@components/ui/AnimatedBackground';
 import { Providers } from './providers';
 import '../styles/globals.css';
 

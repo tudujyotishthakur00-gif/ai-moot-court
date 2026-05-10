@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, CircleDot, Mic, StopCircle, Volume2, VolumeX } from 'lucide-react';
 import { getMootDetails } from '@lib/moots/getMootDetails';
@@ -30,6 +31,7 @@ import { ArgumentEvaluationDisplay } from '@components/courtroom/ArgumentEvaluat
 import { JudicialFeedbackDashboard } from '@components/courtroom/JudicialFeedbackDashboard';
 import type { ArgumentEvaluationMetrics } from '../../../lib/argument-evaluation/types';
 import type { JudicialBehavior } from '../../../lib/judicial-personality/types';
+import type { SavedHearing } from '@lib/auth';
 import type { JudicialObservation } from '../../../types';
 
 export default function CourtroomPage() {
@@ -40,6 +42,21 @@ export default function CourtroomPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [argumentSeconds, setArgumentSeconds] = useState(0);
   const { toast } = useToast();
+  // Replay State (Phase 4D)
+  const [isReplay, setIsReplay] = useState(false); // Is this a replay session?
+  const [replayData, setReplayData] = useState<SavedHearing | null>(null); // Data for the replay
+  const [isReplayPaused, setIsReplayPaused] = useState(true); // Is the replay paused?
+  const [replayIndex, setReplayIndex] = useState(0); // Current event index in the replay
+  const sessionSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null); // For debouncing session save
+
+  // Session handling: require authentication to access this page.
+  const { data: session, status } = useSession({
+    required: true,
+    onUnauthenticated() {
+      // Redirect to login page if not authenticated.
+      router.push('/login');
+    },
+  });
 
   // Zustand store
   const selectedSide = useMootStore((state) => state.selectedSide);
@@ -47,6 +64,7 @@ export default function CourtroomPage() {
   const setSelectedMoot = useMootStore((state) => state.setSelectedMoot);
   const setSelectedSide = useMootStore((state) => state.setSelectedSide);
   const transcript = useMootStore((state) => state.transcript);
+  const setTranscript = useMootStore((state) => state.setTranscript);
   const addTranscriptEntry = useMootStore((state) => state.addTranscriptEntry);
   const timerSeconds = useMootStore((state) => state.timerSeconds);
   const setTimerSeconds = useMootStore((state) => state.setTimerSeconds);
@@ -71,6 +89,7 @@ export default function CourtroomPage() {
 
   const [isMounted, setIsMounted] = useState(false);
   const initializationRef = useRef(false);
+  const profileInitializedRef = useRef(false);
 
   // Judge voice hook
   const judgeVoice = useJudgeVoice();
@@ -137,26 +156,133 @@ export default function CourtroomPage() {
     setIsMounted(true);
   }, []);
 
+  // Session Recovery & Initialization Logic
   useEffect(() => {
-    if (!moot || !isMounted) return;
-    resetCurrentSession();
-    if (selectedMootId !== moot.id) {
-      setSelectedMoot(moot.id);
-    }
-    if (!score.total) {
-      setScore(getInitialScore());
-    }
-    if (!selectedSide) {
-      router.push(`/moots/${moot.id}`);
-    }
-    if (!currentJudgeId) {
-      setCurrentJudgeId('CHIEF_JUSTICE');
-    }
-  }, [moot, selectedMootId, selectedSide, router, setSelectedMoot, setScore, score.total, isMounted, currentJudgeId, setCurrentJudgeId, resetCurrentSession]);
+    if (!isMounted || initializationRef.current || status !== 'authenticated' || !moot) return;
 
+    // --- Phase 4E: Active Session Recovery ---
+    const activeHearing = session?.user.profile?.activeHearing;
+    if (activeHearing && activeHearing.mootId === id) {
+      initializationRef.current = true;
+      resetCurrentSession();
+      setSelectedMoot(activeHearing.mootId);
+      setSelectedSide(activeHearing.selectedSide);
+      setTranscript(activeHearing.transcript);
+      setScore(activeHearing.finalScore);
+      setTimerSeconds(activeHearing.timerSeconds);
+      const lastJudgeEntry = [...activeHearing.transcript].reverse().find(t => t.speaker === 'Judge' && t.judgeId);
+      if (lastJudgeEntry?.judgeId) {
+        setCurrentJudgeId(lastJudgeEntry.judgeId);
+      }
+      toast.info('Active session restored.');
+      return;
+    }
+
+    // --- Phase 4D: Replay Loading Logic ---
+    const searchParams = new URLSearchParams(window.location.search);
+    const replayId = searchParams.get('replay');
+    if (replayId) {
+      initializationRef.current = true;
+      // The replay logic inside the original useEffect will handle this
+    } else if (!activeHearing) {
+      // --- New Session Initialization ---
+      initializationRef.current = true;
+      resetCurrentSession();
+      if (selectedMootId !== id) setSelectedMoot(id);
+      if (!score.total) setScore(getInitialScore());
+      if (!selectedSide) {
+        router.push(`/moots/${id}`);
+      } else {
+        toast.info('Courtroom is live. Prepare your argument for the bench.');
+      }
+      if (!currentJudgeId) setCurrentJudgeId('CHIEF_JUSTICE');
+    }
+  }, [isMounted, status, session, id, moot, resetCurrentSession, router, score.total, selectedMootId, selectedSide, setScore, setSelectedMoot, setSelectedSide, setTranscript, setTimerSeconds, toast, currentJudgeId, setCurrentJudgeId]);
+
+  // --- Phase 4E: Cloud Session Persistence ---
   useEffect(() => {
-    toast.info('Courtroom is live. Prepare your argument for the bench.');
-  }, [toast]);
+    if (isMounted && !isReplay && transcript.length > 0 && status === 'authenticated') {
+      if (sessionSaveTimeoutRef.current) {
+        clearTimeout(sessionSaveTimeoutRef.current);
+      }
+
+      sessionSaveTimeoutRef.current = setTimeout(() => {
+        if (!moot) return;
+        const hearingState = {
+          mootId: id,
+          mootTitle: moot.title,
+          selectedSide,
+          transcript,
+          finalScore: score,
+          timerSeconds,
+        };
+        fetch('/api/user/session/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(hearingState),
+        }).catch(err => console.error("Failed to auto-save session:", err));
+      }, 2500);
+    }
+
+    return () => {
+      if (sessionSaveTimeoutRef.current) {
+        clearTimeout(sessionSaveTimeoutRef.current);
+      }
+    };
+  }, [transcript, score, timerSeconds, isMounted, isReplay, status, id, moot, selectedSide]);
+
+  // Replay Timeline Engine (Phase 4D)
+  useEffect(() => {
+    if (!isReplay || !replayData || isReplayPaused || replayIndex >= replayData.transcript.length) {
+      if (isReplay && replayData && replayIndex >= replayData.transcript.length) {
+        setIsReplayPaused(true);
+        toast.success('Hearing replay finished.');
+      }
+      return;
+    }
+
+    const replayTimeout = setTimeout(() => {
+      const nextEntry = replayData.transcript[replayIndex];
+      addTranscriptEntry(nextEntry);
+
+      // Interpolate score based on student arguments
+      const studentArgsInReplay = replayData.transcript.filter(t => t.speaker === 'Student');
+      const studentArgIndex = studentArgsInReplay.findIndex(t => t.timestamp === nextEntry.timestamp && t.message === nextEntry.message);
+
+      if (nextEntry.speaker === 'Student' && studentArgsInReplay.length > 0 && studentArgIndex !== -1) {
+        const finalScore = replayData.finalScore;
+        const initialScore = getInitialScore();
+        const numStudentArgs = studentArgsInReplay.length;
+        const currentStep = studentArgIndex + 1;
+
+        const calculateInterpolatedValue = (start: number, end: number, steps: number, step: number) => {
+          return start + ((end - start) / steps) * step;
+        };
+
+        setScore({
+          total: calculateInterpolatedValue(initialScore.total, finalScore.total, numStudentArgs, currentStep),
+          clarity: calculateInterpolatedValue(initialScore.clarity, finalScore.clarity, numStudentArgs, currentStep),
+          structure: calculateInterpolatedValue(initialScore.structure, finalScore.structure, numStudentArgs, currentStep),
+          precedent: calculateInterpolatedValue(initialScore.precedent, finalScore.precedent, numStudentArgs, currentStep),
+          presence: calculateInterpolatedValue(initialScore.presence, finalScore.presence, numStudentArgs, currentStep),
+        });
+      }
+
+      // Interpolate timer
+      const totalTime = replayData.timerSeconds;
+      const timePerEntry = totalTime > 0 ? totalTime / replayData.transcript.length : 0;
+      setTimerSeconds(timePerEntry * (replayIndex + 1));
+
+      // Set current judge for context
+      if (nextEntry.judgeId) {
+        setCurrentJudgeId(nextEntry.judgeId);
+      }
+
+      setReplayIndex(prev => prev + 1);
+    }, 1500); // 1.5 second delay between events
+
+    return () => clearTimeout(replayTimeout);
+  }, [isReplay, replayData, isReplayPaused, replayIndex, addTranscriptEntry, setScore, setTimerSeconds, setCurrentJudgeId, toast]);
 
   const handleTick = useCallback(
     (seconds: number) => {
@@ -197,6 +323,15 @@ export default function CourtroomPage() {
     []
   );
 
+  // Render a loading state while the session is being verified.
+  if (!isMounted) {
+    return (
+      <div className="py-24 text-center text-white">
+        <p className="text-xl font-semibold">Verifying Session & Loading Courtroom...</p>
+      </div>
+    );
+  }
+
   const canPresentArgument = useMemo(
     () => permissionResolver.check(userRole, ProceduralAction.PRESENT_ARGUMENT),
     [permissionResolver, userRole]
@@ -235,43 +370,67 @@ export default function CourtroomPage() {
       addTranscriptEntry(studentEntry);
       setInput('');
 
-      // Check for objection from opposing counsel
-      const objectionProbability = Math.random();
-      let objectionRaised = false;
+      // --- AI Opposing Counsel Strategy Engine (Phase 3D-E) ---
+      // Determine adaptive litigation style based on the user's current performance
+      const isUserStruggling = score.total < 40 && transcript.length > 3; // More arguments needed to determine struggle
+      const isUserDominating = score.total > 70 && transcript.length > 3; // More arguments needed to determine dominance
+      
+      const counselStyle = isUserStruggling ? 'Aggressive' : (isUserDominating ? 'Restrained' : 'Tactical');
+      const opposingCounsel = selectedSide === 'Petitioner' ? 'Respondent Counsel' : 'Petitioner Counsel';
+      
+      // Strategy parameters based on adaptive style
+      const strategy = {
+        objectionChance: counselStyle === 'Aggressive' ? 0.35 : (counselStyle === 'Restrained' ? 0.10 : 0.20),
+        diversionChance: counselStyle === 'Aggressive' ? 0.20 : 0.05,
+        concessionChance: counselStyle === 'Restrained' ? 0.15 : 0.02,
+        tacticalFocus: counselStyle === 'Tactical' ? 0.7 : 0.3, // Prioritize constitutional/precedent attacks
+      };
 
-      if (objectionProbability < 0.3) { // 30% chance of objection
-        const objectionTypes = [
-          'RelevanceObjection',
-          'MaintainabilityObjection', 
-          'JurisdictionObjection',
-          'FactualInsufficiencyObjection',
-          'EvidentiaryChallenge'
-        ] as const;
-        
-        const randomObjection = objectionTypes[Math.floor(Math.random() * objectionTypes.length)];
-        
-        const objectionTexts = {
-          RelevanceObjection: 'That proposition was never pleaded.',
-          MaintainabilityObjection: 'The petition itself may not be maintainable.',
-          JurisdictionObjection: 'This court lacks jurisdiction over the subject matter.',
-          FactualInsufficiencyObjection: 'There is no factual foundation for that assertion.',
-          EvidentiaryChallenge: 'The evidence cited does not support the proposition advanced.'
-        };
-        
-        const opposingCounsel = selectedSide === 'Petitioner' ? 'Respondent Counsel' : 'Petitioner Counsel';
-        
-        const objectionEntry = {
+      const randAction = Math.random();
+      // Selective Concession Behavior
+      if (randAction < strategy.concessionChance && transcript.length > 4) {
+        // Selective Concession Behavior
+        addTranscriptEntry({
           speaker: opposingCounsel,
-          message: objectionTexts[randomObjection],
+          message: 'While we contest the broader legal claims, we strategically concede the minor factual timeline presented to focus this court on the core constitutional issue.',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
+        });
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      } else if (randAction < strategy.concessionChance + strategy.diversionChance && transcript.length > 2) {
+        // Procedural Diversion Tactics
+        addTranscriptEntry({
+          speaker: opposingCounsel,
+          message: 'Before addressing the merits, we raise a preliminary objection regarding the maintainability of this specific argument under the current procedural framework.',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        });
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      } else if (randAction < strategy.concessionChance + strategy.diversionChance + strategy.objectionChance && transcript.length > 1) {
+        // Aggressive vs Tactical Objections
+        const isTactical = Math.random() < strategy.tacticalFocus;
         
-        addTranscriptEntry(objectionEntry);
-        objectionRaised = true;
+        const standardObjections = [
+          { type: 'Relevance', msg: 'That proposition was never pleaded and is entirely irrelevant.' },
+          { type: 'Jurisdiction', msg: 'This court lacks jurisdiction over the subject matter counsel is introducing.' },
+          { type: 'Evidentiary', msg: 'The evidence cited does not support the proposition advanced.' }
+        ];
         
-        // Add a brief pause before judge response
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        const tacticalObjections = [
+          { type: 'Constitutional', msg: 'Counsel is severely misapplying the constitutional standard of proportionality.' },
+          { type: 'Precedent', msg: 'The precedent cited by counsel is entirely distinguishable on its material facts.' },
+          { type: 'Doctrine', msg: 'That argument conflates two distinct doctrines of constitutional law.' }
+        ];
+
+        const choices = isTactical ? tacticalObjections : standardObjections;
+        const selectedAttack = choices[Math.floor(Math.random() * choices.length)];
+
+        addTranscriptEntry({
+          speaker: opposingCounsel,
+          message: selectedAttack.msg,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        });
+        await new Promise(resolve => setTimeout(resolve, 1200));
       }
+      // --- End AI Opposing Counsel Strategy Engine ---
 
       // --- Refined Feedback Workflow ---
       // 1. Evaluate the argument first.
@@ -393,15 +552,6 @@ export default function CourtroomPage() {
     await streaming.retryStream();
   }, [streaming, toast]);
 
-  // Render states
-  if (!isMounted) {
-    return (
-      <div className="py-24 text-center text-white">
-        <p className="text-xl font-semibold">Loading courtroom...</p>
-      </div>
-    );
-  }
-
   if (!moot) {
     return (
       <div className="py-24 text-center text-white">
@@ -415,45 +565,131 @@ export default function CourtroomPage() {
     return null;
   }
 
-  const handleExit = () => {
-    if (moot && (judicialBehavior || argumentEvaluation)) {
-      addPastSession({
-        id: `session-${Date.now()}`,
-        caseTitle: moot.title,
-        date: new Date().toISOString(),
-        behavior: judicialBehavior || {
-          proceduralFocus: 0.5, constitutionalFocus: 0.5, evidentiaryFocus: 0.5,
-          commercialFocus: 0.5, patience: 0.5, skepticism: 0.5, delaySensitivity: 0.5,
-          interventionRate: 0.5, ideologicalAlignment: 0, refereeTendency: 0.5
-        },
-        metrics: argumentEvaluation || {
-          clarity: 0, structuralCoherence: 0, precedentEntanglement: 0,
-          constitutionalDepth: 0, emotionalTone: 0, respectfulLanguage: 0, conciseness: 0
-        },
-      });
-      toast.success('Session saved to Analytics.');
+  const handleResetReplay = () => {
+    setIsReplayPaused(true);
+    setReplayIndex(0);
+    resetCurrentSession();
+    setScore(getInitialScore());
+    setTimerSeconds(0);
+    toast.info('Replay has been reset.');
+  };
+
+  const handleExit = async () => {    
+    if (moot) {
+      if (!isReplay) {
+        // Save to analytics (summary)
+        if (judicialBehavior || argumentEvaluation) {
+          addPastSession({
+            id: `session-${Date.now()}`,
+            caseTitle: moot.title,
+            date: new Date().toISOString(),
+            behavior: judicialBehavior || { proceduralFocus: 0.5, constitutionalFocus: 0.5, evidentiaryFocus: 0.5, commercialFocus: 0.5, patience: 0.5, skepticism: 0.5, delaySensitivity: 0.5, interventionRate: 0.5, ideologicalAlignment: 0, refereeTendency: 0.5 },
+            metrics: argumentEvaluation || { clarity: 0, structuralCoherence: 0, precedentEntanglement: 0, constitutionalDepth: 0, emotionalTone: 0, respectfulLanguage: 0, conciseness: 0 },
+          });
+          toast.success('Session summary saved to Analytics.');
+        }
+
+        // Save full hearing for replay
+        if (transcript.length > 0) {
+          const hearingData = {
+            mootId: moot.id,
+            mootTitle: moot.title,
+            selectedSide,
+            transcript,
+            finalScore: score,
+            timerSeconds,
+            judicialBehavior: judicialBehavior || undefined,
+            argumentEvaluation: argumentEvaluation || undefined,
+          };
+          try {
+            await fetch('/api/hearings/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(hearingData),
+            });
+            toast.success('Hearing saved for future replay.');
+          } catch (error) {
+            console.error('Failed to save hearing:', error);
+            toast.error('Could not save hearing for replay.');
+          }
+        }
+      }
+
+      // Update user profile on exit (Phase 4B)
+      if (session?.user.profile && !isReplay) {
+        const stats = session.user.profile.advocacyStatistics;
+        const newTotalSessions = (stats.totalSessions || 0) + 1;
+        const newAverageScore = (((stats.averageScore || 0) * (stats.totalSessions || 0)) + score.total) / newTotalSessions;
+
+        const updatedProfile = {
+          preferredCourtroomSettings: { voiceEnabled },
+          constitutionalInterests: [...new Set([...session.user.profile.constitutionalInterests, ...moot.articles])],
+          advocacyStatistics: {
+            ...stats,
+            totalSessions: newTotalSessions,
+            totalArguments: (stats.totalArguments || 0) + transcript.filter(t => t.speaker === 'Student').length,
+            averageScore: parseFloat(newAverageScore.toFixed(2)),
+          },
+        };
+
+        try {
+          await fetch('/api/user/profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(updatedProfile),
+          });
+        } catch (error) { console.error('Failed to update profile:', error); }
+      }
     }
+
+    // --- Phase 4E: Clear Active Session ---
+    if (!isReplay) {
+      try {
+        await fetch('/api/user/session/clear', { method: 'POST' });
+      } catch (error) {
+        console.error('Failed to clear active session:', error);
+      }
+    }
+
     resetCurrentSession();
     router.push('/analytics');
   };
 
   return (
     <main className="grid gap-10 py-8 text-white">
-      <TopNavbar
-        title={moot.title}
-        subtitle={`${selectedSide} side active • ${moot.articles.join(', ')}`}
+       <TopNavbar
+        title={isReplay ? `${moot.title} (Replay)` : moot.title}
+        subtitle={isReplay && replayData ? `Hearing from ${new Date(replayData.date).toLocaleDateString()}` : `${selectedSide} side active • ${moot.articles.join(', ')}`}
         action={
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                if (voiceEnabled && judgeVoice.isSpeaking) judgeVoice.stop();
-                setVoiceEnabled(!voiceEnabled);
-              }}
-              className="p-2 rounded-full border border-white/10 bg-white/5 text-white/70 hover:text-white hover:bg-white/10 transition"
-              title={voiceEnabled ? 'Disable Judge Voice' : 'Enable Judge Voice'}
-            >
-              {voiceEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-            </button>
+            {isReplay ? (
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-mono text-white/80">
+                  {replayIndex} / {replayData?.transcript.length ?? 0}
+                </span>
+                <Button
+                  size="sm"
+                  onClick={() => setIsReplayPaused(p => !p)}
+                  disabled={replayIndex >= (replayData?.transcript.length ?? 0)}
+                >
+                  {isReplayPaused ? 'Play' : 'Pause'}
+                </Button>
+                <Button size="sm" onClick={handleResetReplay} variant="secondary">
+                  Reset
+                </Button>
+              </div>
+            ) : (
+              <button
+                onClick={() => {
+                  if (voiceEnabled && judgeVoice.isSpeaking) judgeVoice.stop();
+                  setVoiceEnabled(!voiceEnabled);
+                }}
+                className="p-2 rounded-full border border-white/10 bg-white/5 text-white/70 hover:text-white hover:bg-white/10 transition"
+                title={voiceEnabled ? 'Disable Judge Voice' : 'Enable Judge Voice'}
+              >
+                {voiceEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+              </button>
+            )}
             <Button variant="secondary" onClick={handleExit}>
               Exit
             </Button>
@@ -509,7 +745,7 @@ export default function CourtroomPage() {
                 <textarea
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
-                  disabled={streaming.isActive}
+                  disabled={streaming.isActive || isReplay}
                   rows={5}
                   className="w-full resize-none rounded-3xl border border-white/10 bg-black/40 p-4 text-sm text-white outline-none transition focus:border-court-gold/70 focus:ring-2 focus:ring-court-gold/20 disabled:opacity-50"
                   placeholder="Compose a concise argument for the bench..."
@@ -520,7 +756,7 @@ export default function CourtroomPage() {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <Button
                       onClick={handleSubmit}
-                      disabled={isSubmitting || !input.trim() || streaming.isActive || !canPresentArgument.isAllowed}
+                      disabled={isSubmitting || !input.trim() || streaming.isActive || !canPresentArgument.isAllowed || isReplay}
                       style={{ opacity: canPresentArgument.isAllowed ? 1 : 0.5, transition: 'opacity 300ms' }}
                       title={!canPresentArgument.isAllowed ? 'Permission to present arguments is not available at this stage.' : 'Submit your argument'}
                     >
@@ -529,7 +765,7 @@ export default function CourtroomPage() {
                     <Button
                       variant="secondary"
                       onClick={isListening ? stopListening : startListening}
-                      disabled={!isSupported || streaming.isActive || isSubmitting}
+                      disabled={!isSupported || streaming.isActive || isSubmitting || isReplay}
                       className="min-w-[12rem]"
                       title={!isSupported ? 'Voice input is not available in this browser.' : isListening ? 'Stop live speech capture' : 'Start voice input for your argument'}
                     >
