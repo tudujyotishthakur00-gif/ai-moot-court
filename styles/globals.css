@@ -1,16 +1,11 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background: #0a0a0a;
-  color: white;
-  font-family: Arial, sans-serif;
+@theme {
+  /* Define your custom courtroom colors here so Tailwind v4 can see them */
+  --color-court-gold: #d8b96d;
+  --color-court-dark: #1a1a1a;
+  
+  /* You can add any other colors your project needs here */
 }
 
-* {
-  box-sizing: border-box;
-}
+/* Your other custom CSS below... */

@@ -223,6 +223,7 @@ export class StreamParser {
             type: 'start',
             judgeId,
             judgeName: (data.judgeName as string) || (data.judge as string) || 'Judge',
+            litigationStage: data.litigationStage as string | undefined,
           };
         }
 

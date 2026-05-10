@@ -6,6 +6,46 @@
 // Judge personas with distinct characteristics
 export type JudgePersonaId = 'CHIEF_JUSTICE' | 'JUSTICE_RAO' | 'JUSTICE_SEN';
 
+export enum JudicialPersonalityType {
+  STRICT_PROCEDURAL = 'STRICT_PROCEDURAL',
+  CONSTITUTIONAL_LIBERAL = 'CONSTITUTIONAL_LIBERAL',
+  TECHNICAL_COMMERCIAL = 'TECHNICAL_COMMERCIAL',
+  DELAY_INTOLERANT = 'DELAY_INTOLERANT',
+  EVIDENCE_FOCUSED = 'EVIDENCE_FOCUSED'
+}
+
+export type JudicialReasoningMode = 
+  | 'ProceduralGatekeeping' 
+  | 'RightsCalibration' 
+  | 'EvidenceTesting' 
+  | 'DocketControl' 
+  | 'BalancedDeliberation';
+
+export type JudicialObservationType = 
+  | 'ProceduralQuestion'
+  | 'ConstitutionalProbe'
+  | 'FactualClarification'
+  | 'CommercialClarification'
+  | 'TimelineControl'
+  | 'ExpressionOfImpatience'
+  | 'Affirmation';
+
+export interface JudicialReasoningState {
+  mode: JudicialReasoningMode;
+  coherence: number;
+  entropy: number;
+  dominantSignals: string[];
+  stateVector: Record<JudicialObservationType, number>;
+}
+
+export interface CourtroomInteractionState {
+  litigationStage: string;
+  argumentQuality: number;
+  timeElapsedSeconds: number;
+  proceduralEntropy: number;
+  constitutionalSalience?: number;
+}
+
 export interface JudgePersona {
   id: JudgePersonaId;
   name: string;
@@ -29,6 +69,7 @@ export interface StreamStartEvent extends StreamEventBase {
   type: 'start';
   judgeId: JudgePersonaId;
   judgeName: string;
+  litigationStage?: string;
 }
 
 export interface StreamChunkEvent extends StreamEventBase {

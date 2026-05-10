@@ -1,25 +1,26 @@
-import type { Metadata } from 'next';
+import '../styles/globals.css';
+import { Inter } from 'next/font/google';
 import { LayoutWrapper } from '@components/ui/LayoutWrapper';
 import { AnimatedBackground } from '@components/ui/AnimatedBackground';
-import { Providers } from './providers';
-import '../styles/globals.css';
 
-export const metadata: Metadata = {
-  title: 'AI Moot Court Simulator',
-  description: 'A web-based mock courtroom experience for Indian law students.',
-  manifest: '/manifest.json',
-  icons: {
-    icon: '/favicon.svg',
-  },
-};
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+});
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body>
+    <html lang="en" className="dark">
+      <body
+        className={`${inter.variable} font-sans bg-court-bg text-court-muted`}
+      >
+        <AnimatedBackground />
         <LayoutWrapper>
-          <AnimatedBackground />
-          <Providers>{children}</Providers>
+          {children}
         </LayoutWrapper>
       </body>
     </html>

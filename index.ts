@@ -1,8 +1,5 @@
 /**
- * @file Barrel file for the Judicial Personality Simulation Engine.
+ * @file Barrel file for the Evidence sub-workflow module.
  */
-
 export * from './types';
-export * from './behaviorMatrix';
-export * from './engine';
-export * from './manager';
+export * from './evidenceManager';

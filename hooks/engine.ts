@@ -1,107 +1,86 @@
-/**
- * @file Implements the Quantum Branch Evaluator for the refiling workflow.
- * This engine generates and scores potential correction pathways.
- */
+import { ArgumentEvaluator } from '../advocate-evaluation/engine';
+import type { ArgumentEvaluationMetrics } from '../advocate-evaluation/types';
+import type { TranscriptEntryWithMetadata } from '../judge/types';
+import type { AdvocateState, AdvocateSpeakingPattern } from './types';
 
-import { DefectSeverity } from '@lib/ai-defect-detector';
-import { FilingDefectType, ScrutinyObjection } from '@lib/registry-scrutiny';
-import { CorrectionAction, CorrectionPathway, RefilingOutcome } from '@lib/refiling-workflow/types';
-export { calculateProceduralEntropy, createMockTimelineEvent, getProbabilisticNextStates } from '@lib/procedural-quantum/engine';
+const evaluator = new ArgumentEvaluator();
+const HISTORY_WINDOW = 3; // Analyze the last 3 student arguments
 
-// This map provides a default severity for procedural defects found by the non-AI scrutiny engine.
-const PROCEDURAL_DEFECT_SEVERITY_MAP: Record<FilingDefectType, DefectSeverity> = {
-  [FilingDefectType.MISSING_AFFIDAVIT]: DefectSeverity.HIGH,
-  [FilingDefectType.JURISDICTION_DEFECT]: DefectSeverity.CRITICAL,
-  [FilingDefectType.LIMITATION_ISSUE]: DefectSeverity.CRITICAL,
-  [FilingDefectType.IMPROPER_FORMATTING]: DefectSeverity.LOW,
-  [FilingDefectType.MISSING_ANNEXURES]: DefectSeverity.MEDIUM,
-  [FilingDefectType.PROCEDURAL_INCONSISTENCY]: DefectSeverity.HIGH,
-};
-
-/**
- * Generates a set of plausible correction pathways for a list of defects.
- * @param defects The list of defects to address.
- * @returns An array of possible CorrectionPathways.
- */
-export function generateCorrectionPathways(defects: ScrutinyObjection[]): CorrectionPathway[] {
-  if (defects.length === 0) return [];
-
-  const pathways: CorrectionPathway[] = [];
-
-  // Pathway 1: Fix everything (ideal scenario)
-  const fixAllActions: CorrectionAction[] = defects.map((defect) => ({
-    defectToAddress: defect.defectType,
-    actionTaken: `Corrected defect: ${defect.defectType}`,
-    correctionQuality: 0.95, // Assume a high-quality correction
-  }));
-  pathways.push({ pathwayId: 'fix-all', actions: fixAllActions });
-
-  // Pathway 2: Fix only High and Critical defects
-  const fixHighSeverityActions: CorrectionAction[] = defects
-    .filter((d) => [DefectSeverity.HIGH, DefectSeverity.CRITICAL].includes(PROCEDURAL_DEFECT_SEVERITY_MAP[d.defectType]))
-    .map((defect) => ({
-      defectToAddress: defect.defectType,
-      actionTaken: `Corrected high-severity defect: ${defect.defectType}`,
-      correctionQuality: 0.9,
-    }));
-
-  if (fixHighSeverityActions.length > 0 && fixHighSeverityActions.length < defects.length) {
-    pathways.push({ pathwayId: 'fix-high-severity', actions: fixHighSeverityActions });
-  }
-
-  // Pathway 3: Fix only the single most severe defect
-  const mostSevereDefect = defects.sort((a, b) => {
-    const severityA = Object.values(DefectSeverity).indexOf(PROCEDURAL_DEFECT_SEVERITY_MAP[a.defectType]);
-    const severityB = Object.values(DefectSeverity).indexOf(PROCEDURAL_DEFECT_SEVERITY_MAP[b.defectType]);
-    return severityB - severityA;
-  })[0];
-
-  if (mostSevereDefect && defects.length > 1) {
-    pathways.push({
-      pathwayId: `fix-only-${mostSevereDefect.defectType}`,
-      actions: [
-        {
-          defectToAddress: mostSevereDefect.defectType,
-          actionTaken: `Focused correction on primary defect: ${mostSevereDefect.defectType}`,
-          correctionQuality: 0.98,
-        },
-      ],
-    });
-  }
-
-  return pathways;
+function calculateTrend(values: number[]): 'improving' | 'declining' | 'stable' {
+  if (values.length < 2) return 'stable';
+  const first = values[0];
+  const last = values[values.length - 1];
+  if (last > first + 0.05) return 'improving'; // Use a small threshold
+  if (last < first - 0.05) return 'declining';
+  return 'stable';
 }
 
+const clamp = (val: number, min = 0, max = 1) => Math.max(min, Math.min(max, val));
+
 /**
- * Simulates the parallel outcomes of different refiling pathways.
- * @param originalDefects The list of defects from the initial filing.
- * @returns An array of predicted outcomes for different correction strategies.
+ * Analyzes the transcript to derive the advocate's current psychological and performance state.
+ * This function is stateless and recalculates from the transcript on each call.
+ * @param transcript The full hearing transcript.
+ * @returns The current AdvocateState.
  */
-export function simulateParallelOutcomes(originalDefects: ScrutinyObjection[]): RefilingOutcome[] {
-  const pathways = generateCorrectionPathways(originalDefects);
+export function evolveAdvocateState(transcript: TranscriptEntryWithMetadata[]): AdvocateState {
+  const studentTurns = transcript.filter(e => e.speaker === 'Student');
+  const judgeTurns = transcript.filter(e => e.speaker === 'Judge');
 
-  return pathways
-    .map((pathway) => {
-      const addressedDefects = new Set(pathway.actions.map((a) => a.defectToAddress));
-      let remainingDefectWeight = 0;
+  const recentStudentTurns = studentTurns.slice(-HISTORY_WINDOW);
+  const recentMetrics: ArgumentEvaluationMetrics[] = recentStudentTurns.map(turn => evaluator.evaluate(turn.message));
 
-      for (const defect of originalDefects) {
-        if (!addressedDefects.has(defect.defectType)) {
-          remainingDefectWeight += 1; // Unaddressed defect adds full weight.
-        }
-      }
+  if (recentMetrics.length === 0) {
+    // Default state for the beginning of a hearing
+    return {
+      confidence: 0.7,
+      fatigue: 0,
+      pressure: 0.1,
+      momentum: 0,
+      speakingPattern: {
+        avgSentenceLength: 20,
+        clarityTrend: 'stable',
+        precedentUsage: 'none',
+        emotionalToneLevel: 0,
+      },
+      history: [],
+    };
+  }
 
-      // Quantum-inspired Entanglement: Fixing a CRITICAL defect provides a "leniency bonus".
-      const fixedCritical = pathway.actions.some((a) => PROCEDURAL_DEFECT_SEVERITY_MAP[a.defectToAddress] === DefectSeverity.CRITICAL);
-      const leniencyBonus = fixedCritical ? 0.15 : 0;
-      const acceptanceProbability = Math.min(1, (1 - remainingDefectWeight / originalDefects.length) + leniencyBonus);
+  const latestMetrics = recentMetrics[recentMetrics.length - 1];
+  const avgClarity = recentMetrics.reduce((sum, m) => sum + m.clarity, 0) / recentMetrics.length;
 
-      return {
-        pathway,
-        acceptanceProbability,
-        predictedRemainingDefects: originalDefects.length - addressedDefects.size,
-        versionEntanglementScore: addressedDefects.size / originalDefects.length,
-      };
-    })
-    .sort((a, b) => b.acceptanceProbability - a.acceptanceProbability);
+  // --- Calculate State Variables ---
+
+  // 1. Confidence: Based on recent performance (clarity, structure, respectfulness).
+  const confidence = (latestMetrics.clarity * 0.4) + (latestMetrics.structuralCoherence * 0.3) + (latestMetrics.respectfulLanguage * 0.3);
+
+  // 2. Fatigue: Increases with time and sustained poor performance (low clarity).
+  const fatigue = (studentTurns.length / 25) + ((1 - avgClarity) * 0.1 * studentTurns.length / 5);
+
+  // 3. Pressure: Increases with judge interruptions. A high ratio of judge turns to student turns indicates high pressure.
+  const pressure = (judgeTurns.length / Math.max(1, studentTurns.length)) - 0.8;
+
+  // 4. Momentum: Based on trend of clarity.
+  const clarityTrend = calculateTrend(recentMetrics.map(m => m.clarity));
+  let momentum = 0;
+  if (clarityTrend === 'improving') momentum = 0.5;
+  if (clarityTrend === 'declining') momentum = -0.5;
+  
+  // 5. Speaking Pattern
+  const speakingPattern: AdvocateSpeakingPattern = {
+      avgSentenceLength: (recentStudentTurns.map(t => t.message.split(/\s+/).length).reduce((a,b) => a+b, 0)) / Math.max(1, recentStudentTurns.length),
+      clarityTrend: clarityTrend,
+      precedentUsage: recentMetrics.some(m => m.precedentEntanglement > 0.1) ? 'consistent' : 'none',
+      emotionalToneLevel: 1 - latestMetrics.emotionalTone,
+  };
+
+  return {
+    confidence: clamp(confidence),
+    fatigue: clamp(fatigue),
+    pressure: clamp(pressure),
+    momentum: clamp(momentum, -1, 1),
+    speakingPattern,
+    history: recentMetrics,
+  };
 }

@@ -3,7 +3,7 @@
  */
 
 import { LitigationStage } from '@lib/litigation';
-import { LitigationRole, ProceduralAction } from './types';
+import { LitigationRole, ProceduralAction } from '@lib/quantum-rbac/types';
 
 /**
  * Defines the contextual information about a case that can influence permissions.

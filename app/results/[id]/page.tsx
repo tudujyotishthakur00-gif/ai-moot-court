@@ -17,7 +17,7 @@ export default function ResultsPage() {
   const score = useMootStore((state) => state.score);
   const selectedSide = useMootStore((state) => state.selectedSide);
   const transcript = useMootStore((state) => state.transcript);
-  const resetCourtroom = useMootStore((state) => state.resetCourtroom);
+  const resetCourtroom = useMootStore((state) => state.resetCurrentSession);
 
   const moot = useMemo(() => (id ? getMootDetails(id) : undefined), [id]);
   const evaluation = getMockEvaluation();

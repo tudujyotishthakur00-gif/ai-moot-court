@@ -1,7 +1,5 @@
 /**
- * @file Barrel file for the quantum-enhanced RBAC module.
+ * Barrel file for the Advocate Evolution module.
  */
-
 export * from './types';
-export * from './policyEngine';
-export * from './permissionResolver';
+export * from './engine';

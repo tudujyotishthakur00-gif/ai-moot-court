@@ -1,7 +1,5 @@
 /**
- * @file Barrel file for the quantum-enhanced RBAC module.
+ * @file Barrel file for the Judgment sub-workflow module.
  */
- 
- export * from './types';
- export * from './policyEngine';
- export * from './permissionResolver';
+export * from './types';
+export * from './judgmentManager';

@@ -1,36 +1,39 @@
-/**
- * @file Implements the JudicialPersonalityManager class.
- */
-
 import { BEHAVIORAL_PROBABILITY_MATRIX } from './behaviorMatrix';
 import { calculateDynamicBehavior, generateProbabilisticObservation } from './engine';
-import { CourtroomInteractionState, JudicialBehavior, JudicialObservation, JudicialPersonalityType } from './types';
+import type {
+  CourtroomInteractionState,
+  JudicialObservation,
+  JudicialPersonalityType,
+} from './types';
 
 /**
- * Manages the simulation for a single judge's personality.
+ * A high-level orchestrator for simulating a single judge's personality and generating an observation.
  */
 export class JudicialPersonalityManager {
   private personalityType: JudicialPersonalityType;
-  private baseBehavior: JudicialBehavior;
 
   constructor(personalityType: JudicialPersonalityType) {
     this.personalityType = personalityType;
-    this.baseBehavior = BEHAVIORAL_PROBABILITY_MATRIX[personalityType];
-    if (!this.baseBehavior) {
-      throw new Error(`Invalid judicial personality type: ${personalityType}`);
-    }
   }
 
   /**
-   * Generates a context-aware judicial observation based on the current state of the hearing.
-   * @param interactionState The current state of the courtroom interaction.
-   * @returns A JudicialObservation object.
+   * The main method to generate a judicial observation based on the current courtroom context.
+   * This orchestrates the entire cognitive process for the personality engine.
+   *
+   * @param interactionState The current state of the hearing.
+   * @returns A JudicialObservation object detailing the judge's next action.
    */
-  public getObservation(interactionState: CourtroomInteractionState): JudicialObservation {
-    // 1. Calculate the judge's dynamic behavior based on the interaction.
-    const dynamicBehavior = calculateDynamicBehavior(this.baseBehavior, interactionState);
+  public generateObservation(interactionState: CourtroomInteractionState): JudicialObservation {
+    // 1. Get the judge's baseline personality
+    const baseBehavior = BEHAVIORAL_PROBABILITY_MATRIX[this.personalityType];
+    if (!baseBehavior) {
+      throw new Error(`Invalid judicial personality type: ${this.personalityType}`);
+    }
 
-    // 2. Generate a probabilistic observation based on the dynamic behavior.
+    // 2. Calculate the dynamic, context-aware behavior
+    const dynamicBehavior = calculateDynamicBehavior(baseBehavior, interactionState);
+
+    // 3. Generate a probabilistic observation based on the dynamic state
     const observation = generateProbabilisticObservation(dynamicBehavior);
 
     return observation;
