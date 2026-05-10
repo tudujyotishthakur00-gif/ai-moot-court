@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AlertCircle, RotateCcw, X } from 'lucide-react';
 import { StreamingJudgeResponse } from '@lib/judgeClient';
-import { Button } from '@components/ui/Button';
 
 interface StreamingTranscriptProps {
   isStreaming: boolean;
@@ -131,30 +130,29 @@ export function StreamingTranscript({
 
   if (!isStreaming && !displayedText && !showError) return null;
 
+  
   return (
-    <div className="rounded-[2rem] border border-white/10 bg-white/5 p-6 shadow-panel backdrop-blur-xl">
+    <div className="rounded-[2rem] border border-white/10 bg-white/5 p-6 shadow-2xl backdrop-blur-xl">
       {/* Header */}
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <p className="text-xs uppercase tracking-[0.28em] text-court-gold/80">
+          <p className="text-xs uppercase tracking-[0.28em] text-[#d8b96d]/80">
             {showError ? 'Stream Status' : 'Live Response'}
           </p>
-          <h2 className="text-lg font-semibold text-white">
-            {showError ? 'Stream Interrupted' : 'Judge Speaking'}
-          </h2>
+          <h2 className="text-lg font-semibold text-white">Judicial Observation</h2>
         </div>
 
         {/* Status Badge */}
         <div className="flex items-center gap-2">
           {showError ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded-full border border-red-400/30 bg-red-400/10 px-3 py-1">
               <AlertCircle className="h-4 w-4 text-red-400" />
               <span className="text-xs text-red-400 uppercase tracking-[0.24em]">Error</span>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-court-gold rounded-full animate-pulse"></div>
-              <span className="text-xs text-court-gold uppercase tracking-[0.24em]">
+            <div className="flex items-center gap-2 rounded-full border border-[#d8b96d]/30 bg-[#d8b96d]/10 px-3 py-1">
+              <div className="w-2 h-2 bg-[#d8b96d] rounded-full animate-pulse"></div>
+              <span className="text-xs text-[#d8b96d] uppercase tracking-[0.24em]">
                 {isTyping ? 'Typing' : 'Complete'}
               </span>
             </div>
@@ -177,7 +175,7 @@ export function StreamingTranscript({
           <span>
             {displayedText}
             {isTyping && (
-              <span className="inline-block w-1 h-4 bg-court-gold animate-pulse ml-1"></span>
+              <span className="inline-block w-1 h-4 bg-[#d8b96d] animate-pulse ml-1"></span>
             )}
           </span>
 
@@ -204,7 +202,7 @@ export function StreamingTranscript({
       {/* Mock Response Notice */}
       {streamingResponse?.isMock && (
         <div className="mt-3 p-3 rounded-lg bg-amber-950/40 border border-amber-400/30">
-          <p className="text-xs text-amber-200">
+          <p className="text-xs text-amber-200 flex items-center gap-2">
             ℹ️ Using mock response (set GEMINI_API_KEY for real responses)
           </p>
         </div>
@@ -214,25 +212,23 @@ export function StreamingTranscript({
       {(isStreaming || showError) && (
         <div className="mt-4 flex gap-2">
           {isStreaming && onAbort && (
-            <Button
-              variant="secondary"
+            <button
               onClick={onAbort}
-              className="flex items-center gap-2 text-xs"
+              className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
             >
               <X className="h-3 w-3" />
               Stop
-            </Button>
+            </button>
           )}
 
           {showError && canRetry && onRetry && (
-            <Button
-              variant="secondary"
+            <button
               onClick={onRetry}
-              className="flex items-center gap-2 text-xs"
+              className="flex items-center gap-2 rounded-full bg-[#d8b96d] px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-[#e6c86a]"
             >
               <RotateCcw className="h-3 w-3" />
               Retry
-            </Button>
+            </button>
           )}
         </div>
       )}

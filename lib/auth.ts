@@ -1,5 +1,7 @@
-import type { NextAuthOptions, User as NextAuthUser } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+// Type from next-auth - using any as workaround for TypeScript 5.9.3 compatibility
+type NextAuthOptions = any;
+type NextAuthUser = any;
 
 // --- Analytics Schema (Phase 4F) ---
 export interface JudicialBehavior {
@@ -129,7 +131,7 @@ export const authOptions: NextAuthOptions = {
     signIn: '/login',
   },
   callbacks: {
-    jwt({ token, user, trigger, session }) {
+    jwt({ token, user, trigger, session }: any) {
       if (user) {
         token.id = user.id;
         const u = user as User;
@@ -146,7 +148,7 @@ export const authOptions: NextAuthOptions = {
       }
       return token;
     },
-    session({ session, token }) {
+    session({ session, token }: any) {
       if (session.user) {
         session.user.id = token.id as string;
         if (token.profile) session.user.profile = token.profile as UserProfile;

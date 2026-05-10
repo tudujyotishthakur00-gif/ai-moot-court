@@ -6,9 +6,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'bg-court-gold text-black hover:bg-[#e6c86a] shadow-court',
-  secondary: 'bg-white/5 text-white hover:bg-white/10',
-  ghost: 'bg-transparent text-white hover:bg-white/10',
+  primary:
+    'bg-[#d8b96d] text-black hover:bg-[#e6c86a] shadow-2xl',
+
+  secondary:
+    'bg-[rgba(255,255,255,0.05)] text-white hover:bg-[rgba(255,255,255,0.10)]',
+
+  ghost:
+    'bg-transparent text-white hover:bg-[rgba(255,255,255,0.10)]',
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps['size']>, string> = {
@@ -20,7 +25,7 @@ const sizeClasses: Record<NonNullable<ButtonProps['size']>, string> = {
 export function Button({ variant = 'primary', size = 'md', className = '', ...props }: ButtonProps) {
   return (
     <button
-      className={`inline-flex items-center justify-center rounded-full border border-transparent transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-court-gold/40 disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full border border-transparent transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[rgba(216,185,109,0.4)] disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}
     />
   );

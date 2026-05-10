@@ -1,50 +1,47 @@
-'use client';
+import { MootCard } from '@components/moots/MootCard';
 
-import { motion } from 'framer-motion';
-import Link from 'next/link';
-import { getAllMoots } from '@lib/moots/getMootDetails';
-import { MootCard } from '@components/ui/MootCard';
-import { Card } from '@components/ui/Card';
-import { Button } from '@components/ui/Button';
-import { ThemeToggle } from '@components/ui/ThemeToggle';
+// Mock data for moot court cases. In a real app, this would come from a database or API.
+const moots = [
+  {
+    id: 'street-vendors-act',
+    title: 'Street Vendors Act Challenge',
+    description:
+      'Examining the constitutional validity of the Street Vendors Act, 2014, focusing on the right to livelihood under Article 21.',
+    articles: ['Article 14', 'Article 19(1)(g)', 'Article 21'],
+    difficulty: 'Intermediate',
+  },
+  {
+    id: 'data-privacy-bill',
+    title: 'Data Privacy & State Surveillance',
+    description:
+      'A challenge to a new data protection bill that grants the state broad surveillance powers, testing the boundaries of the right to privacy.',
+    articles: ['Article 14', 'Article 19', 'Article 21'],
+    difficulty: 'Advanced',
+  },
+  {
+    id: 'sedition-law-validity',
+    title: 'Sedition Law Under Article 19',
+    description:
+      'Analyzing the constitutionality of Section 124A of the Indian Penal Code (Sedition) in light of contemporary free speech interpretations.',
+    articles: ['Article 19(1)(a)', 'Article 19(2)'],
+    difficulty: 'Advanced',
+  },
+];
 
 export default function MootsPage() {
-  const moots = getAllMoots();
-
   return (
-    <main className="grid gap-10 py-8 text-white">
-      <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: 'easeOut' }}
-        className="grid gap-6 rounded-[2rem] border border-white/10 bg-white/5 p-8 shadow-panel backdrop-blur-xl"
-      >
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="max-w-3xl">
-            <p className="text-sm uppercase tracking-[0.4em] text-court-gold/80">Moot Library</p>
-            <h1 className="mt-3 text-4xl font-semibold text-white">Choose your constitutional challenge.</h1>
-            <p className="mt-4 text-base leading-7 text-white/70">
-              Each moot problem includes case context, issues, and a curated bench designed to teach argument strategy in Indian law.
-            </p>
-          </div>
-          <ThemeToggle />
-        </div>
-        <Link href="/" className="self-start">
-          <Button variant="secondary">Back to Landing</Button>
-        </Link>
-      </motion.section>
-
-      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+    <div className="space-y-12">
+      <header className="space-y-2">
+        <h1 className="text-4xl font-bold text-white">Select a Moot</h1>
+        <p className="text-lg text-[#8a86a0]">
+          Choose a case to begin your oral arguments. Each case tests different aspects of constitutional law.
+        </p>
+      </header>
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
         {moots.map((moot) => (
-          <motion.div
-            key={moot.id}
-            whileHover={{ y: -6 }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
-          >
-            <MootCard moot={moot} />
-          </motion.div>
+          <MootCard key={moot.id} {...moot} />
         ))}
       </div>
-    </main>
+    </div>
   );
 }
