@@ -127,9 +127,6 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: 'jwt',
   },
-  pages: {
-    signIn: '/login',
-  },
   callbacks: {
     jwt({ token, user, trigger, session }: any) {
       if (user) {

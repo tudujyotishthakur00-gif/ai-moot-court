@@ -23,36 +23,17 @@
     "incremental": true,
     "baseUrl": ".",
     "paths": {
-      "@components/*": [
-        "components/*"
-      ],
-      "@lib/*": [
-        "lib/*"
-      ],
-      "@data/*": [
-        "data/*"
-      ],
-      "@store/*": [
-        "store/*"
-      ],
-      "@types": [
-        "types/index.ts"
-      ],
-      "@types/*": [
-        "types/*"
-      ],
-      "@styles/*": [
-        "styles/*"
-      ],
-      "@hooks/*": [
-        "hooks/*"
-      ],
-      "@services/*": [
-        "services/*"
-      ],
-      "@design-system/*": [
-        "design-system/*"
-      ]
+      "@/*": ["./*"],
+      "@components/*": ["components/*"],
+      "@lib/*": ["lib/*"],
+      "@data/*": ["data/*"],
+      "@store/*": ["store/*"],
+      "@types": ["types/index.ts"],
+      "@types/*": ["types/*"],
+      "@styles/*": ["styles/*"],
+      "@hooks/*": ["hooks/*"],
+      "@services/*": ["services/*"],
+      "@design-system/*": ["design-system/*"]
     },
     "plugins": [
       {

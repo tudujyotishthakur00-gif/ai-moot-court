@@ -14,6 +14,31 @@ interface StreamingTranscriptProps {
   canRetry?: boolean;
 }
 
+// Deduplicate events using a unique event ID
+const getEventId = (response: StreamingJudgeResponse): string => {
+  return `${response.type}-${response.timestamp || Date.now()}-${response.streamId || ''}`;
+};
+
+const StatusBadge = ({ isError, isTyping }: { isError: boolean; isTyping: boolean }) => {
+  if (isError) {
+    return (
+      <div className="flex items-center gap-2 rounded-full border border-red-400/30 bg-red-400/10 px-3 py-1">
+        <AlertCircle className="h-4 w-4 text-red-400" />
+        <span className="text-xs text-red-400 uppercase tracking-[0.24em]">Error</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2 rounded-full border border-[#d8b96d]/30 bg-[#d8b96d]/10 px-3 py-1">
+      <div className={`w-2 h-2 bg-[#d8b96d] rounded-full ${isTyping ? 'animate-pulse' : ''}`}></div>
+      <span className="text-xs text-[#d8b96d] uppercase tracking-[0.24em]">
+        {isTyping ? 'Typing' : 'Complete'}
+      </span>
+    </div>
+  );
+};
+
 export function StreamingTranscript({
   isStreaming,
   streamingResponse,
@@ -26,15 +51,8 @@ export function StreamingTranscript({
   const [displayedText, setDisplayedText] = useState('');
   const [currentJudge, setCurrentJudge] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [hasError, setHasError] = useState(false);
-  const [partialContent, setPartialContent] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const lastProcessedRef = useRef<{ eventId: string } | null>(null);
-
-  // Deduplicate events using unique event ID
-  const getEventId = (response: StreamingJudgeResponse): string => {
-    return `${response.type}-${response.timestamp || Date.now()}-${(response.streamId || '')}`;
-  };
 
   useEffect(() => {
     if (!streamingResponse) return;
@@ -52,15 +70,12 @@ export function StreamingTranscript({
         case 'start':
           setCurrentJudge(streamingResponse.judge || streamingResponse.judgeName || '');
           setDisplayedText('');
-          setPartialContent('');
           setIsTyping(true);
-          setHasError(false);
           break;
 
         case 'chunk':
           if (streamingResponse.content) {
             setDisplayedText((prev) => prev + streamingResponse.content);
-            setPartialContent((prev) => prev + streamingResponse.content);
           }
           break;
 
@@ -78,7 +93,6 @@ export function StreamingTranscript({
           setIsTyping(false);
           const finalText = streamingResponse.content || displayedText;
           setDisplayedText(finalText);
-          setPartialContent(finalText);
 
           const judgeName = streamingResponse.judge || streamingResponse.judgeName || currentJudge;
           if (finalText && judgeName) {
@@ -89,12 +103,10 @@ export function StreamingTranscript({
 
         case 'error': {
           setIsTyping(false);
-          setHasError(true);
           console.error('Streaming error:', streamingResponse.message || streamingResponse.error);
 
           // Preserve partial content
           if (streamingResponse.partialContent) {
-            setPartialContent(streamingResponse.partialContent);
             setDisplayedText(streamingResponse.partialContent);
           }
           break;
@@ -102,17 +114,15 @@ export function StreamingTranscript({
 
         case 'abort': {
           setIsTyping(false);
-          setHasError(true);
           console.log('Stream aborted:', streamingResponse.reason);
           break;
         }
       }
     } catch (err) {
       console.error('Error processing streaming response:', err);
-      setHasError(true);
       setIsTyping(false);
     }
-  }, [streamingResponse]);
+  }, [streamingResponse, onComplete, currentJudge]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -126,9 +136,9 @@ export function StreamingTranscript({
 
   // Show combined error from props or streaming response
   const errorMessage = error || (streamingResponse?.type === 'error' ? streamingResponse.message || streamingResponse.error : null);
-  const showError = hasError || !!errorMessage;
+  const isErrorState = streamingResponse?.type === 'error' || streamingResponse?.type === 'abort' || !!errorMessage;
 
-  if (!isStreaming && !displayedText && !showError) return null;
+  if (!isStreaming && !displayedText && !isErrorState) return null;
 
   
   return (
@@ -137,38 +147,26 @@ export function StreamingTranscript({
       <div className="mb-4 flex items-center justify-between">
         <div>
           <p className="text-xs uppercase tracking-[0.28em] text-[#d8b96d]/80">
-            {showError ? 'Stream Status' : 'Live Response'}
+            {isErrorState ? 'Stream Status' : 'Live Response'}
           </p>
           <h2 className="text-lg font-semibold text-white">Judicial Observation</h2>
         </div>
 
         {/* Status Badge */}
         <div className="flex items-center gap-2">
-          {showError ? (
-            <div className="flex items-center gap-2 rounded-full border border-red-400/30 bg-red-400/10 px-3 py-1">
-              <AlertCircle className="h-4 w-4 text-red-400" />
-              <span className="text-xs text-red-400 uppercase tracking-[0.24em]">Error</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-full border border-[#d8b96d]/30 bg-[#d8b96d]/10 px-3 py-1">
-              <div className="w-2 h-2 bg-[#d8b96d] rounded-full animate-pulse"></div>
-              <span className="text-xs text-[#d8b96d] uppercase tracking-[0.24em]">
-                {isTyping ? 'Typing' : 'Complete'}
-              </span>
-            </div>
-          )}
+          <StatusBadge isError={isErrorState} isTyping={isTyping} />
         </div>
       </div>
 
       {/* Content Area */}
       <div className={`rounded-3xl border p-4 backdrop-blur-xl ${
-        showError
+        isErrorState
           ? 'border-red-400/30 bg-red-950/20'
           : 'border-white/10 bg-black/30'
       }`}>
         <div className="flex items-center justify-between gap-3 text-sm text-white/70 mb-3">
           <span className="font-semibold text-white">{currentJudge || 'Judge'}</span>
-          <span className="text-xs">{showError ? 'Interrupted' : 'Live'}</span>
+          <span className="text-xs">{isErrorState ? 'Interrupted' : 'Live'}</span>
         </div>
 
         <div ref={containerRef} className="text-sm leading-6 text-white/80 max-h-48 overflow-y-auto">
@@ -180,7 +178,7 @@ export function StreamingTranscript({
           </span>
 
           {/* Interruption Notice */}
-          {showError && displayedText && (
+          {isErrorState && displayedText && (
             <div className="mt-3 p-3 rounded-lg bg-red-950/40 border border-red-400/30">
               <p className="text-xs text-red-200">
                 ⚠️ Stream was interrupted. Partial response has been preserved.
@@ -209,7 +207,7 @@ export function StreamingTranscript({
       )}
 
       {/* Action Buttons */}
-      {(isStreaming || showError) && (
+      {(isStreaming || isErrorState) && (
         <div className="mt-4 flex gap-2">
           {isStreaming && onAbort && (
             <button
@@ -221,7 +219,7 @@ export function StreamingTranscript({
             </button>
           )}
 
-          {showError && canRetry && onRetry && (
+          {isErrorState && canRetry && onRetry && (
             <button
               onClick={onRetry}
               className="flex items-center gap-2 rounded-full bg-[#d8b96d] px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-[#e6c86a]"

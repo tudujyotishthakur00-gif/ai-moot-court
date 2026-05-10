@@ -3,7 +3,13 @@
  * Separates prompt logic from API logic
  */
 
-import { TranscriptEntryWithMetadata, JudgePersonaId } from './types';
+import { 
+  TranscriptEntryWithMetadata, 
+  JudgePersonaId, 
+  JudicialReasoningState, 
+  JudicialObservationType
+} from './types';
+import type { JudicialPersonalityType } from '../judicial-personality/types';
 
 export interface JudgePersonaConfig {
   id: JudgePersonaId;
@@ -14,6 +20,13 @@ export interface JudgePersonaConfig {
   typingSpeed: number;
   description: string;
 }
+
+/** Mapping between Persona IDs and Reasoning Personalities */
+export const JUDGE_ID_TO_PERSONALITY: Record<JudgePersonaId, JudicialPersonalityType> = {
+  CHIEF_JUSTICE: 'STRICT_PROCEDURAL',
+  JUSTICE_RAO: 'DELAY_INTOLERANT',
+  JUSTICE_SEN: 'CONSTITUTIONAL_LIBERAL',
+};
 
 // Define all judge personas with their characteristics
 export const JUDGE_PERSONAS: Record<JudgePersonaId, JudgePersonaConfig> = {
@@ -124,7 +137,8 @@ export function getJudgePersona(judgeId: JudgePersonaId): JudgePersonaConfig {
 export function buildJudgeContext(
   mootTitle: string,
   selectedSide: 'Petitioner' | 'Respondent',
-  transcript: TranscriptEntryWithMetadata[]
+  transcript: TranscriptEntryWithMetadata[],
+  metadata?: any
 ): string {
   // Build transcript text safely
   const transcriptText = transcript
@@ -139,6 +153,12 @@ export function buildJudgeContext(
 
   return `MOOT CASE: ${sanitizeTranscript(mootTitle)}
 COUNSEL REPRESENTING: ${selectedSide}
+
+${metadata?.rollingSummary ? `SUMMARY OF PROCEEDINGS:\n${metadata.rollingSummary}\n` : ''}
+${metadata?.concessions?.length ? `CONCESSIONS MADE BY COUNSEL:\n- ${metadata.concessions.join('\n- ')}\n` : ''}
+${metadata?.contradictions?.length ? `DETECTED CONTRADICTIONS:\n- ${metadata.contradictions.join('\n- ')}\n` : ''}
+
+---
 
 CONVERSATION HISTORY:
 ${transcriptText || '(No conversation yet - this is the opening statement)'}
@@ -155,17 +175,56 @@ export function buildCompletePrompt(
   mootTitle: string,
   selectedSide: 'Petitioner' | 'Respondent',
   studentArgument: string,
-  transcript: TranscriptEntryWithMetadata[]
+  transcript: TranscriptEntryWithMetadata[],
+  reasoning?: JudicialReasoningState,
+  observationType?: JudicialObservationType
 ): string {
   const context = buildJudgeContext(mootTitle, selectedSide, transcript);
   const latestArgument = sanitizeTranscript(studentArgument);
 
-  return `${context}
+  let reasoningDirective = '';
+  if (reasoning && observationType) {
+    reasoningDirective = `
+[COGNITION MODE: ${reasoning.mode}]
+[OBSERVATION TYPE: ${observationType}]
+[DOMINANT SIGNALS: ${reasoning.dominantSignals.join(', ')}]
+
+INSTRUCTION: Your internal reasoning has identified a need for a "${observationType}". 
+${getDirectiveForObservation(observationType)}
+Maintain a coherence level of ${Math.round(reasoning.coherence * 100)}%.
+`;
+  }
+
+  return `${context}\n${reasoningDirective}
 
 LATEST ARGUMENT FROM COUNSEL:
 ${latestArgument}
 
 RESPOND NOW:`;
+}
+
+/**
+ * Maps observation types to specific prompting directives.
+ */
+function getDirectiveForObservation(type: JudicialObservationType): string {
+  switch (type) {
+    case 'ProceduralQuestion':
+      return 'Focus strictly on the procedural maintainability, jurisdiction, or locus standi.';
+    case 'ConstitutionalProbe':
+      return 'Deep dive into the constitutional principles, Article 14/19/21 implications, or the Basic Structure doctrine.';
+    case 'FactualClarification':
+      return 'Ask for a specific clarification on the facts of the case or the evidence presented.';
+    case 'CommercialClarification':
+      return 'Probe the economic or commercial implications of the legal argument.';
+    case 'TimelineControl':
+      return 'Remind counsel of the time constraints or ask them to move to their next submission.';
+    case 'ExpressionOfImpatience':
+      return 'Express judicial dissatisfaction with the quality, repetition, or relevance of the current argument.';
+    case 'Affirmation':
+      return 'Acknowledge the point made, but pivot to a related query to test its depth.';
+    default:
+      return 'Ask a sharp, incisive question to test the counsel\'s logic.';
+  }
 }
 
 /**

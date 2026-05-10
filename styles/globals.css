@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+@theme {
+  /* Define your custom courtroom colors here so Tailwind v4 can see them */
+  --color-court-gold: #d8b96d;
+  --color-court-dark: #1a1a1a;
+  
+  /* You can add any other colors your project needs here */
+}
+
+/* Your other custom CSS below... */

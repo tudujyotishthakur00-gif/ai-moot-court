@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   StreamingState,
   StreamingContext,
+  StreamStartEvent,
   StreamEvent,
   JudgePersonaId, JudgePersona,
   STREAMING_ERROR_CODES,
@@ -34,6 +35,9 @@ export interface StreamingHookResult {
   error: string | null;
   isRetrying: boolean;
   events: StreamEvent[];
+  activeJudgeId: JudgePersonaId | null;
+  activeJudgeName: string | null;
+  litigationStage: string | null;
 
   // Actions
   startStream: (studentArgument: string, judgeId?: JudgePersonaId, judgeName?: string) => Promise<void>;
@@ -58,6 +62,9 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
   const [error, setError] = useState<string | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   const [events, setEvents] = useState<StreamEvent[]>([]);
+  const [activeJudgeId, setActiveJudgeId] = useState<JudgePersonaId | null>(null);
+  const [activeJudgeName, setActiveJudgeName] = useState<string | null>(null);
+  const [litigationStage, setLitigationStage] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   // Refs to avoid closure issues
@@ -111,6 +118,9 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
         // Reset state
         setError(null);
         setContentBuffer('');
+        setActiveJudgeId(null);
+        setActiveJudgeName(null);
+        setLitigationStage(null);
         chunkCountRef.current = 0;
         lastArgumentRef.current = studentArgument;
 
@@ -181,29 +191,35 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
               if (!payload) continue;
 
               try {
-                const event = JSON.parse(payload) as StreamEvent;
+                const event = JSON.parse(payload) as StreamEvent; // The parser will add litigationStage
                 addEvent(event);
 
-                // Track lifecycle
-                if (event.type === 'start') {
-                  hasStartEvent = true;
-                }
-                if (event.type === 'complete') {
-                  hasCompleteEvent = true;
-                }
-
-                // Handle events
-                if (event.type === 'chunk') {
-                  setContentBuffer((prev) => prev + event.content);
-                  chunkCountRef.current++;
-                } else if (event.type === 'complete') {
-                  setContentBuffer(event.content);
-                  transitionTo('completed');
-                  setRetryCount(0);
-                } else if (event.type === 'error') {
-                  throw new Error(event.message);
-                } else if (event.type === 'abort') {
-                  transitionTo('aborted');
+                // Handle events based on type
+                switch (event.type) {
+                  case 'start':
+                    hasStartEvent = true;
+                    // This is the key change: update the active speaker and stage
+                    setActiveJudgeId(event.judgeId);
+                    setActiveJudgeName(event.judgeName);
+                    if (event.litigationStage) {
+                      setLitigationStage(event.litigationStage);
+                    }
+                    break;
+                  case 'chunk':
+                    setContentBuffer((prev) => prev + event.content);
+                    chunkCountRef.current++;
+                    break;
+                  case 'complete':
+                    hasCompleteEvent = true;
+                    setContentBuffer(event.content);
+                    transitionTo('completed');
+                    setRetryCount(0);
+                    break;
+                  case 'error':
+                    throw new Error(event.message);
+                  case 'abort':
+                    transitionTo('aborted');
+                    break;
                 }
               } catch (parseError) {
                 console.warn('Failed to parse event:', parseError);
@@ -293,6 +309,9 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
     setContentBuffer('');
     setError(null);
     setIsRetrying(false);
+    setActiveJudgeId(null);
+    setActiveJudgeName(null);
+    setLitigationStage(null);
     setEvents([]);
     setRetryCount(0);
     chunkCountRef.current = 0;
@@ -322,6 +341,9 @@ export function useStreamingJudge(options: StreamingHookOptions): StreamingHookR
     error,
     isRetrying,
     events,
+    activeJudgeId,
+    activeJudgeName,
+    litigationStage,
 
     // Actions
     startStream,
